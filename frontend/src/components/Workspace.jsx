@@ -1,96 +1,87 @@
 import { useEffect, useState } from 'react'
-import { BookOpenCheck, CircleAlert, FileText, ListChecks, SearchCheck, X } from 'lucide-react'
-import ReviewTab from './ReviewTab.jsx'
+import { CircleAlert, X } from 'lucide-react'
 import ClarifyTab from './ClarifyTab.jsx'
 import BriefTab from './BriefTab.jsx'
+import { LANGUAGE_LABELS } from '../lib/labels.js'
 
-const TABS = [
-  { id: 'review', label: 'What we found', icon: SearchCheck },
-  { id: 'clarify', label: 'Quick questions', icon: ListChecks },
-  { id: 'brief', label: 'Your brief', icon: FileText },
-]
-
-export default function Workspace({ requestText, analysis, categories, category, answers, requestAnswers, onAnswer, srs, setSrs, onGenerate, generating, error, onDismissError, onToast }) {
-  const [tab, setTab] = useState('review')
+export default function Workspace({ requestText, analysis, categories, category, answers, requestAnswers, onAnswer, srs, setSrs, onUndo, canUndo, onGenerate, generating, error, onDismissError, onToast }) {
+  const [view, setView] = useState(srs ? 'brief' : 'questions')
 
   useEffect(() => {
-    if (srs) setTab('brief')
+    if (srs) setView('brief')
   }, [srs])
 
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: 'smooth' })
-  }, [tab])
+  }, [view])
 
-  const points = analysis?.points || []
-  const counts = {
-    confirmed: points.filter((point) => point.label === 'confirmed').length,
-    unclear: points.filter((point) => point.label === 'unclear').length,
-    missing: points.filter((point) => point.label === 'missing').length,
-  }
-  const questionCount = categories?.[category]?.questions?.length || 0
-  const answeredCount = (categories?.[category]?.questions || []).filter((question) => answers[question.id] && answers[question.id] !== 'Not decided yet').length
+  const label = categories?.[category]?.label || category
 
   return (
-    <main className="mx-auto max-w-[1600px] px-5 pb-20 pt-7 sm:px-8">
-      <section className="panel mb-5 overflow-hidden">
-        <div className="flex flex-wrap items-start justify-between gap-5 p-5 sm:p-6">
-          <div className="min-w-0 max-w-2xl">
-            <div className="eyebrow">Brief review · {analysis?.category || category}</div>
-            <h1 className="mt-2 font-serif text-2xl font-semibold tracking-tight text-ink sm:text-3xl">Here's what we found.</h1>
-            <p className="mt-2 line-clamp-2 border-l-2 border-accent/40 pl-3 font-mono text-[11px] leading-relaxed text-muted">“{requestText}”</p>
-          </div>
-          <div className="flex flex-wrap gap-2">
-            <Stat label="Clear" value={counts.confirmed} tone="border-confirmed/20 bg-confirmed/[0.06] text-confirmed" />
-            <Stat label="Needs a word" value={counts.unclear} tone="border-unclear/20 bg-unclear/[0.06] text-unclear" />
-            <Stat label="Not said" value={counts.missing} tone="border-missing/20 bg-missing/[0.06] text-missing" />
-            <Stat label="Answered" value={`${answeredCount}/${questionCount}`} tone="border-accent/20 bg-accentSoft/50 text-accent" />
-          </div>
+    <main id="main" className="mx-auto max-w-[1180px] px-4 pb-24 pt-7 sm:px-6">
+      {view === 'questions' && <h1 className="sr-only">A few questions about the request</h1>}
+
+      <div className="no-print mb-6 flex flex-wrap items-center justify-between gap-3">
+        <div className="flex min-w-0 items-center gap-2.5">
+          <span className="pill capitalize">{label}</span>
+          {analysis?.language && (
+            <span className="pill" title="Language of your message. The brief is always written in English.">
+              {LANGUAGE_LABELS[analysis.language] || analysis.language}
+            </span>
+          )}
+          <span className="truncate text-xs text-muted">
+            {view === 'questions' ? 'Answer what you know. Skip the rest.' : 'Edit anything, then export it.'}
+          </span>
         </div>
 
-        <div className="no-print flex flex-wrap gap-1 border-t border-line px-4 sm:px-5">
-          {TABS.map((item) => {
-            const active = tab === item.id
-            return (
-              <button
-                key={item.id}
-                onClick={() => setTab(item.id)}
-                className={`relative flex items-center gap-2 px-4 py-3.5 text-xs font-medium transition ${active ? 'text-accent' : 'text-muted hover:text-ink'}`}
-              >
-                <item.icon size={15} />
-                {item.label}
-                {item.id === 'brief' && srs && <span className="h-1.5 w-1.5 rounded-full bg-confirmed" />}
-                {active && <span className="absolute inset-x-3 bottom-0 h-0.5 rounded-t-full bg-accent" />}
-              </button>
-            )
-          })}
-          <div className="ml-auto flex items-center gap-2 py-3">
-            <BookOpenCheck size={14} className="text-muted/60" />
-            <span className="font-mono text-[10px] uppercase tracking-wider text-muted/70">Nothing assumed</span>
-          </div>
-        </div>
-      </section>
+        <nav aria-label="Steps" className="inline-flex items-center rounded-full border border-line/80 bg-paper/70 p-1 text-xs">
+          <button
+            onClick={() => setView('questions')}
+            aria-current={view === 'questions' ? 'step' : undefined}
+            className={`rounded-full px-3.5 py-1.5 font-medium transition ${view === 'questions' ? 'bg-paper text-accent shadow-soft' : 'text-muted hover:text-ink'}`}
+          >
+            Questions
+          </button>
+          <button
+            onClick={() => srs && setView('brief')}
+            disabled={!srs}
+            aria-current={view === 'brief' ? 'step' : undefined}
+            className={`rounded-full px-3.5 py-1.5 font-medium transition disabled:opacity-40 ${view === 'brief' ? 'bg-paper text-accent shadow-soft' : 'text-muted hover:text-ink'}`}
+          >
+            Brief
+          </button>
+        </nav>
+      </div>
 
       {error && (
-        <div className="no-print mb-5 flex items-center justify-between gap-4 rounded-xl border border-missing/20 bg-missing/[0.06] px-4 py-3 text-xs text-missing">
-          <span className="flex items-center gap-2"><CircleAlert size={14} />{error}</span>
-          <button onClick={onDismissError} className="rounded-md p-1 hover:bg-ink/5"><X size={13} /></button>
+        <div role="alert" className="no-print mb-5 flex items-center justify-between gap-4 rounded-xl border border-missing/30 bg-missing/10 px-4 py-3 text-xs text-missing">
+          <span className="flex items-center gap-2"><CircleAlert size={14} aria-hidden="true" />{error}</span>
+          <button onClick={onDismissError} aria-label="Dismiss error" className="rounded-full p-1 transition hover:bg-ink/5"><X size={13} /></button>
         </div>
       )}
 
-      <div className="animate-rise">
-        {tab === 'review' && <ReviewTab requestText={requestText} analysis={analysis} onGoClarify={() => setTab('clarify')} />}
-        {tab === 'clarify' && <ClarifyTab categories={categories} category={category} answers={answers} requestAnswers={requestAnswers} onAnswer={onAnswer} onGenerate={onGenerate} loading={generating} onBack={() => setTab('review')} />}
-        {tab === 'brief' && <BriefTab srs={srs} setSrs={setSrs} analysis={analysis} onToast={onToast} onBack={() => setTab('clarify')} />}
-      </div>
+      {view === 'questions' ? (
+        <ClarifyTab
+          categories={categories}
+          category={category}
+          analysis={analysis}
+          answers={answers}
+          requestAnswers={requestAnswers}
+          onAnswer={onAnswer}
+          onGenerate={onGenerate}
+          loading={generating}
+        />
+      ) : (
+        <BriefTab
+          srs={srs}
+          setSrs={setSrs}
+          onUndo={onUndo}
+          canUndo={canUndo}
+          analysis={analysis}
+          onToast={onToast}
+          onBack={() => setView('questions')}
+        />
+      )}
     </main>
-  )
-}
-
-function Stat({ label, value, tone }) {
-  return (
-    <div className={`min-w-[86px] rounded-xl border px-3 py-2 ${tone}`}>
-      <div className="font-serif text-lg font-semibold leading-none">{value}</div>
-      <div className="mt-1.5 font-mono text-[9px] uppercase tracking-wider opacity-75">{label}</div>
-    </div>
   )
 }

@@ -1,156 +1,163 @@
-import { ArrowRight, ArrowUpRight, Check, FileText, Layers3, Loader2, MessageSquareText, Sparkles, TriangleAlert } from 'lucide-react'
+import { useRef, useState } from 'react'
+import { ArrowRight, FileText, FileUp, Loader2, MessagesSquare, ScanLine, TriangleAlert, X } from 'lucide-react'
+
+const LIMIT = 12000
 
 const EXAMPLES = [
-  { label: 'Website', text: 'Build a modern website quickly. Need a few pages and a contact form. I will send the text later.' },
-  { label: 'App', text: 'We need an app for clients to book sessions and pay. Should be simple, launch ASAP.' },
-  { label: 'Service', text: 'I need someone to do a strategy thing for our brand. Make it good and send something next week.' },
+  { label: 'Website', category: 'website', text: 'Build a modern website quickly. Need a few pages and a contact form. I will send the text later.' },
+  { label: 'App', category: 'app', text: 'We need an app for clients to book sessions and pay. Should be simple, launch ASAP.' },
+  { label: 'Service', category: 'service', text: 'I need someone to do a strategy thing for our brand. Make it good and send something next week.' },
+  { label: 'Hinglish', category: 'app', text: 'meko ek app banani hai jisme payment aur booking ho. 5 lakh budget hai, 15 june tak launch. Android aur iOS dono par chalna chahiye.' },
+  { label: 'हिंदी', category: 'website', text: 'मुझे एक वेबसाइट चाहिए जिसमें कॉन्टैक्ट फॉर्म हो और बजट 5000 रुपये है। जल्दी लॉन्च करना है।' },
 ]
 
 const CATEGORY_OPTIONS = [
-  { id: 'auto', label: 'Not sure' },
+  { id: 'auto', label: 'Detect' },
   { id: 'website', label: 'Website' },
   { id: 'app', label: 'App' },
   { id: 'service', label: 'Service' },
 ]
 
+const STEPS = [
+  { icon: ScanLine, title: 'We read the message', body: 'Clear facts and vague words are separated, so nothing is guessed.' },
+  { icon: MessagesSquare, title: 'You answer the gaps', body: 'One short question at a time. Skip anything you do not know.' },
+  { icon: FileText, title: 'You get the brief', body: 'A calm, sourced document you can edit and send as Word, PDF or Markdown.' },
+]
+
 export default function IntakePanel({ text, setText, category, setCategory, onSubmit, loading, error }) {
+  const fileRef = useRef(null)
+  const [note, setNote] = useState('')
+  const length = text.length
+  const tooShort = text.trim().length < 8
+  const tooLong = length > LIMIT
+  const canSubmit = !loading && !tooShort && !tooLong
+
+  const submit = () => canSubmit && onSubmit()
+
+  const readFile = async (event) => {
+    const file = event.target.files?.[0]
+    event.target.value = ''
+    if (!file) return
+    if (file.size > 200 * 1024) return setNote('That file is too large. Paste the relevant part instead.')
+    const content = (await file.text()).replace(/\r\n/g, '\n').trim()
+    setText(content.slice(0, LIMIT))
+    setNote(content.length > LIMIT ? `Only the first ${LIMIT.toLocaleString()} characters were loaded.` : `Loaded ${file.name}.`)
+  }
+
   return (
-    <div className="relative overflow-hidden">
-      <div className="pointer-events-none absolute left-[-12%] top-[-22%] h-[420px] w-[420px] animate-float rounded-full bg-accent/[0.07] blur-[110px]" />
-      <div className="pointer-events-none absolute right-[-10%] top-[4%] h-[380px] w-[380px] animate-float rounded-full bg-warm/[0.07] blur-[130px]" style={{ animationDelay: '2s' }} />
-
-      <main className="relative mx-auto max-w-[1280px] px-5 pb-20 pt-14 sm:px-8 sm:pt-20">
-        <div className="mx-auto max-w-3xl text-center">
-          <div className="inline-flex items-center gap-2 rounded-full border border-line bg-paper px-3 py-1.5">
-            <Sparkles size={12} className="text-accent" />
-            <span className="font-mono text-[10px] uppercase tracking-[0.2em] text-muted">A clearer start to every project</span>
-          </div>
-          <h1 className="mt-7 font-serif text-4xl font-semibold leading-[1.12] tracking-tight text-ink sm:text-6xl">
-            From a few words to a brief <span className="text-accent">everyone agrees on.</span>
-          </h1>
-          <p className="mx-auto mt-6 max-w-2xl text-base leading-relaxed text-muted sm:text-lg">
-            Paste the message you received. BriefReady shows what is really said, asks about what is missing, and writes a clean project brief you can edit and send.
-          </p>
+    <main id="main" className="mx-auto max-w-[1040px] px-4 pb-24 pt-12 sm:px-6 sm:pt-16">
+      <section className="mx-auto max-w-3xl">
+        <div className="flex items-center gap-2.5">
+          <span className="h-px w-7 bg-accent" aria-hidden="true" />
+          <span className="eyebrow">Start with the message</span>
         </div>
+        <h1 className="mt-4 font-serif text-[42px] leading-[1.08] text-ink sm:text-[58px]">
+          A rough request in.
+          <br />
+          A clear brief out.
+        </h1>
+        <p className="mt-4 max-w-2xl text-[15px] leading-relaxed text-muted sm:text-base">
+          Paste it in English, हिंदी or Hinglish, however incomplete. BriefReady keeps what was said, asks only what is missing
+          &mdash; one question at a time &mdash; and writes the brief in English, where every line is sourced or marked to confirm.
+        </p>
+      </section>
 
-        <div className="mt-12 grid gap-5 lg:grid-cols-[minmax(0,1fr)_330px]">
-          <section className="panel p-5 sm:p-7">
-            <div className="flex items-center justify-between">
-              <span className="eyebrow">Your request</span>
-              <span className="font-mono text-[10px] text-muted">{text.length.toLocaleString()} characters</span>
+      <section className="mt-9" onKeyDown={(event) => { if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) submit() }}>
+        <div className="panel p-5 shadow-soft sm:p-7">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <label htmlFor="request" className="text-sm font-semibold text-ink">What did they ask for?</label>
+            <span className={`font-mono text-[10px] uppercase tracking-[0.08em] ${tooLong ? 'font-semibold text-missing' : 'text-muted'}`}>
+              {length.toLocaleString()} / {LIMIT.toLocaleString()}
+            </span>
+          </div>
+
+          <textarea
+            id="request"
+            value={text}
+            onChange={(event) => setText(event.target.value)}
+            rows={7}
+            placeholder="Paste an email, a message, or a scribbled brief in English, हिंदी or Hinglish. It can be as vague as the client left it…"
+            className="mt-3 w-full resize-y rounded-2xl border border-line bg-cream/50 p-4 text-[15px] leading-relaxed text-ink outline-none transition placeholder:text-muted/70 focus:border-accent focus:bg-paper focus:ring-4 focus:ring-accent/10"
+          />
+
+          <div className="mt-3 flex flex-wrap items-center gap-2">
+            <span className="mr-1 text-[11px] font-medium text-muted">Try an example</span>
+            {EXAMPLES.map((example) => (
+              <button
+                key={example.label}
+                onClick={() => { setText(example.text); setCategory(example.category) }}
+                className="rounded-full border border-line px-3 py-1 text-xs text-muted transition hover:border-accent/40 hover:bg-accentSoft/50 hover:text-accent"
+              >
+                {example.label}
+              </button>
+            ))}
+            <span className="mx-1 hidden h-4 w-px bg-line sm:block" />
+            <input ref={fileRef} type="file" accept=".txt,.md,.eml,text/plain" onChange={readFile} className="sr-only" tabIndex={-1} aria-label="Load a text file" />
+            <button onClick={() => fileRef.current?.click()} className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs text-muted transition hover:text-accent">
+              <FileUp size={13} /> Load a file
+            </button>
+            {text && (
+              <button onClick={() => { setText(''); setNote('') }} className="inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs text-muted transition hover:text-missing">
+                <X size={13} /> Clear
+              </button>
+            )}
+          </div>
+          {note && <p role="status" className="mt-2 text-xs text-muted">{note}</p>}
+
+          <div className="my-5 h-px bg-line/70" />
+
+          <fieldset className="flex flex-wrap items-center justify-between gap-4">
+            <legend className="sr-only">Project type</legend>
+            <div>
+              <div className="text-sm font-semibold text-ink">Project type</div>
+              <p className="mt-0.5 text-xs text-muted">Sets the questions we ask.</p>
             </div>
-
-            <textarea
-              value={text}
-              onChange={(event) => setText(event.target.value)}
-              rows={7}
-              placeholder="Paste what the client or teammate sent you — even if it is vague..."
-              className="mt-4 w-full resize-y rounded-xl border border-line bg-cream/60 p-4 text-[15px] leading-relaxed text-ink outline-none transition placeholder:text-muted/60 focus:border-accent/50 focus:bg-white focus:ring-2 focus:ring-accent/10"
-            />
-
-            <div className="mt-4 flex flex-wrap items-center gap-2">
-              <span className="font-mono text-[10px] uppercase tracking-wider text-muted">Try one:</span>
-              {EXAMPLES.map((example) => (
+            <div className="flex flex-wrap gap-1.5 rounded-full border border-line/70 bg-cream/50 p-1">
+              {CATEGORY_OPTIONS.map((option) => (
                 <button
-                  key={example.label}
-                  onClick={() => { setText(example.text); setCategory(example.label.toLowerCase()) }}
-                  className="rounded-full border border-line bg-cream/60 px-3 py-1 text-[11px] text-muted transition hover:border-accent/40 hover:text-accent"
+                  key={option.id}
+                  aria-pressed={category === option.id}
+                  onClick={() => setCategory(option.id)}
+                  className={`rounded-full px-3.5 py-1.5 text-xs font-medium transition ${category === option.id ? 'bg-paper text-accent shadow-soft' : 'text-muted hover:text-ink'}`}
                 >
-                  {example.label} example
+                  {option.label}
                 </button>
               ))}
             </div>
+          </fieldset>
 
-            <div className="my-6 h-px bg-line" />
-
-            <div className="flex flex-wrap items-center justify-between gap-4">
-              <div>
-                <div className="eyebrow">What kind of project?</div>
-                <p className="mt-1 text-xs text-muted">This picks the questions we ask next.</p>
-              </div>
-              <div className="flex flex-wrap gap-2">
-                {CATEGORY_OPTIONS.map((option) => (
-                  <button
-                    key={option.id}
-                    onClick={() => setCategory(option.id)}
-                    className={`rounded-lg border px-3 py-1.5 text-xs font-medium transition ${category === option.id ? 'border-accent/40 bg-accentSoft text-accent' : 'border-line bg-cream/50 text-muted hover:border-ink/20 hover:text-ink'}`}
-                  >
-                    {option.label}
-                  </button>
-                ))}
-              </div>
+          {error && (
+            <div role="alert" className="mt-5 flex items-start gap-2 rounded-xl border border-missing/30 bg-missing/10 px-3.5 py-2.5 text-xs text-missing">
+              <TriangleAlert size={14} className="mt-0.5 shrink-0" aria-hidden="true" />
+              {error}
             </div>
+          )}
 
-            {error && (
-              <div className="mt-5 flex items-start gap-2 rounded-lg border border-missing/20 bg-missing/[0.06] px-3 py-2 text-xs text-missing">
-                <TriangleAlert size={14} className="mt-0.5 shrink-0" />
-                {error}
-              </div>
-            )}
-
-            <div className="mt-6 flex flex-wrap items-center justify-between gap-3">
-              <p className="flex items-center gap-2 text-[11px] text-muted">
-                <Check size={14} className="text-accent" />
-                Nothing is invented. Unstated details stay to be confirmed.
-              </p>
-              <button onClick={onSubmit} disabled={loading || text.trim().length < 8} className="btn-primary">
-                {loading ? <Loader2 size={16} className="animate-spin" /> : <ArrowRight size={16} />}
-                {loading ? 'Reading your request…' : "See what's clear"}
-              </button>
-            </div>
-          </section>
-
-          <aside className="space-y-4">
-            <div className="panel p-5">
-              <div className="eyebrow">What happens next</div>
-              <h3 className="mt-2 font-serif text-xl font-semibold text-ink">Simple, and in your words.</h3>
-              <div className="mt-4 space-y-4">
-                {[
-                  { n: '1', title: 'We read it carefully', body: 'You see what is said, what is fuzzy, and what is missing.' },
-                  { n: '2', title: 'You answer a few questions', body: 'Pick an option, write your own, or say “not sure yet”.' },
-                  { n: '3', title: 'You get a clean brief', body: 'Edit it, copy it, or send it straight to the client.' },
-                ].map((step) => (
-                  <div key={step.n} className="flex gap-3">
-                    <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-accentSoft font-mono text-[10px] font-semibold text-accent">{step.n}</span>
-                    <div>
-                      <div className="text-xs font-semibold text-ink">{step.title}</div>
-                      <div className="mt-0.5 text-[11px] leading-relaxed text-muted">{step.body}</div>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
-
-            <div className="panel p-5">
-              <div className="eyebrow">You will get</div>
-              <h3 className="mt-2 font-serif text-xl font-semibold text-ink">A brief both sides can sign.</h3>
-              <ul className="mt-4 space-y-2.5 text-xs text-muted">
-                {['Must-have features and acceptance checks', 'Budget, timing and definition of done', 'Questions ready to send to the client', 'An editable brief you can download'].map((item) => (
-                  <li key={item} className="flex items-center gap-2"><Check size={14} className="text-accent" />{item}</li>
-                ))}
-              </ul>
-            </div>
-          </aside>
+          <div className="mt-6 flex flex-wrap items-center justify-between gap-3">
+            <p className="text-xs text-muted">
+              {tooLong ? 'Too long: shorten it to fit the limit.' : tooShort && length > 0 ? 'Write a little more so there is something to read.' : <>Press <kbd className="rounded-md border border-line bg-cream px-1.5 py-0.5 font-mono text-[10px]">Ctrl</kbd> + <kbd className="rounded-md border border-line bg-cream px-1.5 py-0.5 font-mono text-[10px]">Enter</kbd> to begin.</>}
+            </p>
+            <button onClick={submit} disabled={!canSubmit} className="btn-primary">
+              {loading ? <Loader2 size={16} className="animate-spin" /> : <ArrowRight size={16} />}
+              {loading ? 'Reading…' : 'Find the gaps'}
+            </button>
+          </div>
         </div>
+      </section>
 
-        <div className="mt-16 grid gap-4 md:grid-cols-3" id="method">
-          {[
-            { icon: MessageSquareText, title: 'See the gaps', body: 'Every point shows the exact phrase it came from. No phrase, no fact.' },
-            { icon: Layers3, title: 'Answer once', body: 'A guided set of questions — essentials first, extra details only if you want them.' },
-            { icon: FileText, title: 'Send with confidence', body: 'A tidy brief with features, budget, timing and open items clearly marked.' },
-          ].map((card, index) => (
-            <div key={card.title} className="panel group p-5 transition hover:-translate-y-0.5 hover:border-accent/30">
-              <div className="flex items-center justify-between">
-                <card.icon size={20} className="text-accent" />
-                <span className="font-mono text-[10px] text-muted/60">0{index + 1}</span>
-              </div>
-              <h3 className="mt-4 font-serif text-lg font-semibold text-ink">{card.title}</h3>
-              <p className="mt-2 text-xs leading-relaxed text-muted">{card.body}</p>
-              <ArrowUpRight size={14} className="mt-4 text-muted/50 transition group-hover:text-accent" />
-            </div>
-          ))}
-        </div>
-      </main>
-    </div>
+      <section className="mt-10 grid gap-3 sm:grid-cols-3" aria-label="How it works">
+        {STEPS.map(({ icon: Icon, title, body }) => (
+          <div key={title} className="rounded-2xl border border-line/60 bg-paper/50 p-4">
+            <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-accentSoft text-accent"><Icon size={17} aria-hidden="true" /></span>
+            <h2 className="mt-3 text-sm font-semibold text-ink">{title}</h2>
+            <p className="mt-1 text-xs leading-relaxed text-muted">{body}</p>
+          </div>
+        ))}
+      </section>
+
+      <p className="mt-8 text-center text-[11px] leading-relaxed text-muted/80">
+        Nothing is invented. Your text stays in this browser and your own server; it only reaches an AI model if you add an API key.
+      </p>
+    </main>
   )
 }

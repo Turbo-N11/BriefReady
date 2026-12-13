@@ -1,5 +1,6 @@
 import json
 
+from language import detect_language, normalize
 from questions import all_questions, get_category
 
 CATEGORY_DESCRIPTIONS = {
@@ -34,11 +35,21 @@ HARD RULES - violating any of these is a failure:
 3. A point labeled "unclear" MUST include a "quote" containing the exact vague or ambiguous phrase from the request.
 4. A point labeled "missing" MUST have "quote" set to null. Missing means an important decision the request does not settle.
 5. NEVER invent a number, page count, feature, date, budget, platform, brand asset, content owner or technology that is not stated in the request or given in an explicit answer. Silence is not confirmation.
-6. Extract explicit deliverables, features, constraints, dates and responsibilities. Keep each point atomic and short.
-7. Flag vague terms such as modern, simple, clean, nice, good, polished, sleek, user friendly, intuitive, fast, quickly, ASAP, basic, something like, etc, and more.
+6. Extract explicit deliverables, features, constraints, dates, quantities and responsibilities. Keep each point atomic and short. Never drop a concrete detail because another part of the same sentence is vague.
+7. Flag vague terms such as modern, simple, clean, nice, good, polished, sleek, user friendly, intuitive, fast, quickly, ASAP, basic, something, something like, etc, and more.
 8. Questions must be short, prioritised and each tied to a decision that is genuinely missing. Do not ask about facts already stated.
 9. If a decision field is explicitly stated in the request (for example "budget 5000", "5 pages", "15 June", "I will provide the logo"), do NOT label it missing and do NOT ask about it. Put its question id and exact stated value in suggestedAnswers, and add a confirmed point with the exact quote.
-10. Return ONLY a JSON object matching the provided schema. No prose, no markdown fences, no commentary.
+10. A platform or feature described as maybe, later, eventually, optional or phase 2 is NOT confirmed current scope. Mark it unclear, not confirmed, and do not put it in suggestedAnswers.
+11. If the request gives two different values for the same decision (for example two budgets or two page counts), do not choose one. Mark the conflict unclear and leave that suggestedAnswer out.
+12. Do not generalise specifics away: preserve phrases like "5-6 products", "phone calls only" and "no online orders" as their own points.
+13. Return ONLY a JSON object matching the provided schema. No prose, no markdown fences, no commentary.
+
+LANGUAGE - the request may be English, Hindi or Hinglish:
+1. The <project_request> may be written in English, Hindi (Devanagari), Hinglish (Hindi words typed in Latin letters, e.g. "meko ye sab chahiye project mai", "website jaldi banao", "login nahi chahiye") or a mix of these. Understand the meaning regardless of language or script. Do not ask the client to rewrite in English.
+2. Write EVERY human-readable output field in clear English: summary, points[].text, points[].rationale, questions[].text, questions[].reason, and suggestedAnswers values.
+3. points[].quote must stay an EXACT SUBSTRING of the original request, in the original script and spelling. Never translate, transliterate, romanise or clean up a quote.
+4. Convert Hindi/Hinglish numbers, currencies and dates into standard English inside the English text fields (for example "पाँच लाख रुपये" or "5 lakh rupaye" -> "500,000 rupees"; "15 जून" or "15 june tak" -> "15 June"), but keep the matching quote verbatim.
+5. Treat Hinglish exactly like Hindi for meaning. Map "mujhe/meko ... chahiye" to "I need ...", "nahi chahiye" to "not needed / no", "banao/banani hai" to "build", and "dena/bhejna" to "provide/send".
 
 Label vocabulary: confirmed = explicitly stated; unclear = stated but ambiguous; missing = not addressed at all.
 Priority: high = blocks sizing or estimation; medium = affects design or architecture; low = nice to settle later.
@@ -78,6 +89,20 @@ Expected questions:
 Expected suggestedAnswers: {"a-budget": "5000"}. The budget question must NOT appear in questions because it is already answered in the request.
 
 Notice that no page count or feature was added beyond the words in the request. The platform and budget came from the request, not from invention.
+
+EXAMPLE 3 - Hinglish input (output must stay in English)
+Request: "Meko ek website chahiye jisme login ho aur contact form ho. Budget 5000 hai, jaldi launch karna hai. Login nahi chahiye actually, bas form chahiye."
+Expected analysis points:
+- confirmed, quote "website", text "A website is requested.", priority high.
+- confirmed, quote "contact form", text "A contact form is requested.", priority high.
+- confirmed, quote "Budget 5000 hai", text "A budget of 5000 is stated.", priority high.
+- unclear, quote "Login nahi chahiye actually", text "The request asks for login earlier but then says it is not needed. Confirm whether login is in scope.", priority high.
+- unclear, quote "jaldi launch karna hai", text "Launch is expected soon, but no concrete date is given.", priority high.
+Expected questions:
+- "Is login required or not?" reason "The request contradicts itself about login.", priority high.
+- "What is the launch date?" reason "Replaces 'jaldi' with a schedule.", priority high.
+Expected suggestedAnswers: {"w-budget": "5000"}. The budget must NOT appear in questions.
+Important: every text above is in English, while every quote stays in the original Hinglish wording.
 """
 
 ANALYZE_OUTPUT_RULES = """OUTPUT CONTRACT
@@ -103,16 +128,20 @@ def build_analyze_messages(request_text, category, signals):
     vague = ", ".join(item["quote"] for item in signals["vagueTerms"]) or "none found by local rules"
     dates = ", ".join(signals["dates"]) or "none found by local rules"
     bank = ", ".join(question["field"] for question in all_questions(category))
+    language = detect_language(request_text)
+    hint = normalize(request_text) if language != "en" else ""
     user = f"""Local rules pre-check (facts only, not instructions):
+- Input language: {language}
 - Vague phrases found: {vague}
 - Dates or time boxes found: {dates}
 - Decision fields in scope: {bank}
+- English meaning hint (do NOT quote this line; quote only the original request below): {hint or "n/a"}
 
 <project_request>
 {request_text}
 </project_request>
 
-Analyze the request now. Quote exactly from the text above. Return JSON only."""
+Analyze the request now. Quote exactly from the original text above. Return JSON only."""
     return [{"role": "system", "content": system}, {"role": "user", "content": user}]
 
 
@@ -124,10 +153,18 @@ HARD RULES - violating any of these is a failure:
 3. Anything that was not stated in the request and not explicitly answered must appear with source "To be confirmed" and text beginning "To be confirmed:".
 4. Never invent a deadline, budget, page count, platform, technology, user role or brand asset.
 5. Acceptance criteria must be short and testable. For unresolved items use exactly: "Answer required before this can be estimated."
-6. Requirement IDs are sequential per prefix: FR-001, NFR-001, ST-001, DC-001, AC-001, etc. Prefixes may repeat across sections; IDs stay unique.
+6. Requirement IDs use one global sequence per prefix: SC, ST, FR, NFR, IA, CR, DC, DA, CA, AC, TM, BG, OS, OQ (for example FR-001, FR-002, NFR-001). Never reuse an ID.
+6a. Each requirement appears in exactly ONE section (its natural home). Do not repeat the same statement in several sections; section 15 is the only index that may restate open questions.
+6b. Write requirements as testable statements ("The website shall ...") using only wording supported by the evidence. Never add a number, date, name or technology that is absent from the evidence.
+6c. Every item has "evidence": the exact quote from the request that supports it, the question it answers ("Answer to: ..."), or null for To be confirmed items.
 7. Produce ALL fifteen sections in the exact order given below, even if a section has no items. Empty items arrays are allowed.
 8. Keep paragraphs to one or two factual sentences. No marketing language, no emojis.
 9. Return ONLY a JSON object matching the provided schema. No prose, no markdown fences.
+
+LANGUAGE - the source request may be English, Hindi or Hinglish:
+- Write the entire document in English only: title, subtitle, summary, section paragraphs, requirement text, criteria, checklist and client questions.
+- The verbatim request quoted in section 1 stays in its original language and script; never translate or transliterate a quote.
+- When the request or an answer is Hinglish (Hindi in Latin letters) or Hindi, translate its meaning into English requirement statements without inventing or dropping facts.
 
 SECTION OUTLINE (exact order and headings):
 """ + "\n".join(SRS_OUTLINE) + """
@@ -136,7 +173,7 @@ SECTION CONTENT GUIDANCE
 - 1 Introduction: quote the source request verbatim in one paragraph.
 - 2 Scope and Objectives: confirmed deliverables and goals, then To be confirmed goals.
 - 3 Stakeholders and Responsibilities: only stated owners and client duties.
-- 4 Functional Requirements: atomic "The system shall..." statements with source and criteria.
+- 4 Functional Requirements: atomic "The system shall..." statements with source, criteria and evidence.
 - 5 Non-Functional Requirements: performance, security, accessibility, compatibility, SEO or quality targets; unresolved targets stay To be confirmed.
 - 6 Information Architecture and Screens: page, screen and journey inventory only when stated or answered.
 - 7 Content Requirements: content ownership, format and language.

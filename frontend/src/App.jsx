@@ -1,34 +1,77 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import Header from './components/Header.jsx'
 import IntakePanel from './components/IntakePanel.jsx'
 import Workspace from './components/Workspace.jsx'
 import { Toast } from './components/ui.jsx'
 import { analyzeRequest, buildSRS, getCategories, getHealth } from './lib/api.js'
+import { AI_NOTICES } from './lib/labels.js'
+import { clearSession, loadSession, saveSession } from './lib/storage.js'
 
 export default function App() {
-  const [text, setText] = useState('')
-  const [category, setCategory] = useState('auto')
-  const [analysis, setAnalysis] = useState(null)
+  const [saved] = useState(() => loadSession())
+  const [text, setText] = useState(saved?.text || '')
+  const [category, setCategory] = useState(saved?.category || 'auto')
+  const [analysis, setAnalysis] = useState(saved?.analysis || null)
   const [categories, setCategories] = useState({})
   const [mode, setMode] = useState('offline')
-  const [answers, setAnswers] = useState({})
-  const [srs, setSrs] = useState(null)
+  const [model, setModel] = useState('')
+  const [answers, setAnswers] = useState(saved?.answers || {})
+  const [srs, setSrs] = useState(saved?.srs || null)
   const [loading, setLoading] = useState(false)
   const [generating, setGenerating] = useState(false)
   const [error, setError] = useState('')
   const [toast, setToast] = useState('')
   const [session, setSession] = useState(0)
+  const [theme, setTheme] = useState(() => document.documentElement.dataset.theme || 'light')
+  const history = useRef([])
+  const srsRef = useRef(null)
+  const [canUndo, setCanUndo] = useState(false)
+  srsRef.current = srs
 
-  useEffect(() => {
-    Promise.allSettled([getHealth(), getCategories()]).then(([health, bank]) => {
-      if (health.status === 'fulfilled') setMode(health.value.mode)
-      if (bank.status === 'fulfilled') setCategories(bank.value)
-    })
+  const toggleTheme = () => {
+    const next = theme === 'dark' ? 'light' : 'dark'
+    document.documentElement.dataset.theme = next
+    try { localStorage.setItem('briefready:theme', next) } catch { /* private mode */ }
+    setTheme(next)
+  }
+
+  // Every edit to the brief is undoable (Ctrl/Cmd+Z), so a mis-click on delete costs nothing.
+  const editSrs = useCallback((change) => {
+    const previous = srsRef.current
+    const next = typeof change === 'function' ? change(previous) : change
+    if (previous && next !== previous) {
+      history.current = [...history.current.slice(-39), previous]
+      setCanUndo(true)
+    }
+    setSrs(next)
+  }, [])
+
+  const undo = useCallback(() => {
+    const previous = history.current.pop()
+    if (previous) setSrs(previous)
+    setCanUndo(history.current.length > 0)
   }, [])
 
   useEffect(() => {
+    Promise.allSettled([getHealth(), getCategories()]).then(([health, bank]) => {
+      if (health.status === 'fulfilled') {
+        setMode(health.value.mode)
+        setModel(health.value.model || '')
+      }
+      if (bank.status === 'fulfilled') setCategories(bank.value)
+    })
+    if (saved?.analysis) setToast('Restored your last session')
+  }, [saved])
+
+  // Autosave so a refresh or closed tab never loses answers or edits to the brief.
+  useEffect(() => {
+    if (!text && !analysis) return
+    saveSession({ text, category, analysis, answers, srs })
+  }, [text, category, analysis, answers, srs])
+
+  useEffect(() => {
     if (!toast) return undefined
-    const timeout = setTimeout(() => setToast(''), 2600)
+    const timeout = setTimeout(() => setToast(''), 4200)
     return () => clearTimeout(timeout)
   }, [toast])
 
@@ -43,6 +86,7 @@ export default function App() {
       setAnswers(result.suggestedAnswers || {})
       setSrs(null)
       setSession((value) => value + 1)
+      if (AI_NOTICES[result.aiStatus]) setToast(AI_NOTICES[result.aiStatus])
     } catch (failure) {
       setError(failure.message)
     } finally {
@@ -59,7 +103,10 @@ export default function App() {
     setError('')
     try {
       const result = await buildSRS(text.trim(), activeCategory, analysis, answers, analysis?.suggestedAnswers || {})
+      history.current = []
+      setCanUndo(false)
       setSrs(result)
+      if (AI_NOTICES[result.aiStatus]) setToast(AI_NOTICES[result.aiStatus])
     } catch (failure) {
       setError(failure.message)
     } finally {
@@ -73,14 +120,18 @@ export default function App() {
     setAnalysis(null)
     setAnswers({})
     setSrs(null)
+    history.current = []
+    setCanUndo(false)
     setError('')
+    clearSession()
     setSession((value) => value + 1)
     window.scrollTo({ top: 0, behavior: 'smooth' })
   }
 
   return (
     <div className="min-h-screen">
-      <Header mode={mode} onReset={handleReset} showReset={Boolean(analysis)} />
+      <a href="#main" className="no-print sr-only focus:not-sr-only focus:absolute focus:left-3 focus:top-3 focus:z-[200] focus:rounded-lg focus:bg-ink focus:px-3 focus:py-2 focus:text-cream">Skip to content</a>
+      <Header mode={mode} model={model} onReset={handleReset} showReset={Boolean(analysis)} theme={theme} onToggleTheme={toggleTheme} />
       {analysis ? (
         <Workspace
           key={session}
@@ -92,7 +143,9 @@ export default function App() {
           requestAnswers={analysis?.suggestedAnswers || {}}
           onAnswer={handleAnswer}
           srs={srs}
-          setSrs={setSrs}
+          setSrs={editSrs}
+          onUndo={undo}
+          canUndo={canUndo}
           onGenerate={handleGenerate}
           generating={generating}
           error={error}

@@ -1,31 +1,12 @@
 import { useEffect, useState } from 'react'
-import { Check, Pencil } from 'lucide-react'
-import { FRIENDLY_LABELS, SOURCE_LABELS } from '../lib/labels.js'
+import { Check } from 'lucide-react'
+import { SOURCE_LABELS } from '../lib/labels.js'
 
-const STATUS_STYLES = {
-  confirmed: 'status-confirmed',
-  unclear: 'status-unclear',
-  missing: 'status-missing',
-}
-
-export function StatusBadge({ label }) {
-  return (
-    <span className={`chip ${STATUS_STYLES[label] || 'status-missing'}`} title={FRIENDLY_LABELS[label]}>
-      <span className="h-1.5 w-1.5 rounded-full bg-current" />
-      {label || 'missing'}
-    </span>
-  )
-}
-
-const SOURCE_STYLES = {
-  'Original request': 'bg-emerald-50 text-emerald-800 ring-emerald-200',
-  'Client answer': 'bg-teal-50 text-teal-800 ring-teal-200',
-  'To be confirmed': 'bg-amber-50 text-amber-800 ring-amber-200',
-}
-
-export function SourceBadge({ source }) {
-  const style = SOURCE_STYLES[source] || SOURCE_STYLES['To be confirmed']
-  return <span className={`inline-flex whitespace-nowrap rounded-full px-2 py-0.5 text-[10px] font-semibold ring-1 ${style}`}>{SOURCE_LABELS[source] || SOURCE_LABELS['To be confirmed']}</span>
+const SOURCE_DOT = {
+  'Original request': 'bg-confirmed',
+  'Client answer': 'bg-accent',
+  'To be confirmed': 'bg-unclear',
+  'Added manually': 'bg-muted/60',
 }
 
 const PRIORITY_STYLES = {
@@ -34,13 +15,28 @@ const PRIORITY_STYLES = {
   low: 'bg-accent',
 }
 
-export function PriorityDot({ priority }) {
-  return <span title={`${priority || 'medium'} priority`} className={`inline-block h-1.5 w-1.5 shrink-0 rounded-full ${PRIORITY_STYLES[priority] || PRIORITY_STYLES.medium}`} />
+export function SourceTag({ source }) {
+  return (
+    <span className="inline-flex items-center gap-1.5 whitespace-nowrap text-[11px] font-medium text-muted">
+      <span className={`h-1.5 w-1.5 rounded-full ${SOURCE_DOT[source] || SOURCE_DOT['To be confirmed']}`} aria-hidden="true" />
+      {SOURCE_LABELS[source] || SOURCE_LABELS['To be confirmed']}
+    </span>
+  )
+}
+
+export function PriorityDot({ priority, withLabel = false }) {
+  return (
+    <span title={`${priority || 'medium'} priority`} className="inline-flex items-center gap-1.5">
+      <span className={`inline-block h-1.5 w-1.5 shrink-0 rounded-full ${PRIORITY_STYLES[priority] || PRIORITY_STYLES.medium}`} aria-hidden="true" />
+      {withLabel && <span className="text-[11px] capitalize text-muted">{priority || 'medium'}</span>}
+    </span>
+  )
 }
 
 export function EditableText({ value, onCommit, as: Tag = 'p', className = '', inputClassName = '', multiline = false }) {
   const [editing, setEditing] = useState(false)
   const [draft, setDraft] = useState(value || '')
+  const label = typeof value === 'string' ? value.slice(0, 60) : 'this field'
 
   useEffect(() => {
     setDraft(value || '')
@@ -52,8 +48,14 @@ export function EditableText({ value, onCommit, as: Tag = 'p', className = '', i
     if (next !== (value || '')) onCommit?.(next)
   }
 
+  const begin = (event) => {
+    event.preventDefault()
+    event.stopPropagation()
+    setEditing(true)
+  }
+
   if (editing) {
-    const shared = `w-full rounded-md border border-accent bg-white px-2 py-1 text-ink outline-none ${inputClassName}`
+    const shared = `w-full rounded-lg border border-accent/60 bg-paper px-2.5 py-1.5 text-ink outline-none ${inputClassName}`
     if (multiline) {
       return (
         <textarea
@@ -92,9 +94,18 @@ export function EditableText({ value, onCommit, as: Tag = 'p', className = '', i
   }
 
   return (
-    <Tag onClick={(event) => { event.preventDefault(); event.stopPropagation(); setEditing(true) }} title="Click to edit" className={`editable group/edit relative ${className}`}>
+    <Tag
+      role="button"
+      tabIndex={0}
+      aria-label={`Edit: ${label}`}
+      title="Click to edit"
+      onClick={begin}
+      onKeyDown={(event) => {
+        if (event.key === 'Enter' || event.key === ' ') begin(event)
+      }}
+      className={`editable ${className}`}
+    >
       {value}
-      <Pencil size={11} className="ml-1 inline align-baseline text-accent opacity-0 transition group-hover/edit:opacity-100" />
     </Tag>
   )
 }
@@ -102,19 +113,9 @@ export function EditableText({ value, onCommit, as: Tag = 'p', className = '', i
 export function Toast({ message }) {
   if (!message) return null
   return (
-    <div className="no-print fixed bottom-6 right-6 z-[100] flex animate-rise items-center gap-2 rounded-xl border border-accent/25 bg-paper px-4 py-3 text-sm font-medium text-ink shadow-paper">
-      <span className="flex h-6 w-6 items-center justify-center rounded-full bg-accent/10 text-accent"><Check size={14} /></span>
+    <div role="status" aria-live="polite" className="no-print fixed bottom-6 right-6 z-[100] flex animate-rise items-center gap-2.5 rounded-xl border border-line/80 bg-paper px-4 py-3 text-sm font-medium text-ink shadow-lift">
+      <span className="flex h-6 w-6 items-center justify-center rounded-full bg-accentSoft text-accent"><Check size={14} aria-hidden="true" /></span>
       {message}
-    </div>
-  )
-}
-
-export function SectionHeading({ eyebrow, title, description }) {
-  return (
-    <div className="mb-6">
-      <div className="eyebrow">{eyebrow}</div>
-      <h2 className="mt-2 font-serif text-3xl font-semibold tracking-tight text-ink">{title}</h2>
-      {description && <p className="mt-2 max-w-2xl text-sm leading-relaxed text-muted">{description}</p>}
     </div>
   )
 }

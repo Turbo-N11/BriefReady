@@ -38,6 +38,7 @@ class SRSItem(StrictModel):
     source: Literal["Original request", "Client answer", "To be confirmed"] = Field(description="Evidence source. Never infer a source.")
     priority: Literal["high", "medium", "low"] = Field(description="Requirement priority.")
     criteria: list[str] = Field(description="Testable acceptance criteria, or 'Answer required before this can be estimated.'")
+    evidence: str | None = Field(description="Exact quote from the request that supports this item, or the question it answers. Null for To be confirmed items with no quote.")
 
 
 class SRSSection(StrictModel):
