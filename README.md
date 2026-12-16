@@ -362,7 +362,7 @@ pip install pytest
 python -m pytest -q tests
 ```
 
-The suite covers budget/date parsing, negation, exclusions, Hinglish/Devanagari input, SRS generation, timeline planning, Function Point estimation, cost drivers, RMMM risk management, AI output verification, and API validation. **All 54 backend tests pass.**
+The suite covers budget/date parsing, negation, exclusions, Hinglish/Devanagari input, SRS generation, timeline planning, Function Point estimation, cost drivers, RMMM risk management, AI output verification, and API validation. **All 55 backend tests pass.**
 
 Frontend helpers:
 
