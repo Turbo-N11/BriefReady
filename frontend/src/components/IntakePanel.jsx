@@ -1,5 +1,7 @@
-import { useRef, useState } from 'react'
-import { ArrowRight, FileText, FileUp, Loader2, MessagesSquare, ScanLine, TriangleAlert, X } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
+import { ArrowRight, FileText, Loader2, MessagesSquare, Mic, ScanLine, Square, TriangleAlert, X } from 'lucide-react'
+import useSpeechToText from '../hooks/useSpeechToText.js'
+import { SPEECH_LANGUAGES, appendTranscript, speechErrorMessage } from '../lib/speech.js'
 
 const LIMIT = 12000
 
@@ -25,23 +27,59 @@ const STEPS = [
 ]
 
 export default function IntakePanel({ text, setText, category, setCategory, onSubmit, loading, error }) {
-  const fileRef = useRef(null)
-  const [note, setNote] = useState('')
-  const length = text.length
+  const textareaRef = useRef(null)
+  const [speechLanguage, setSpeechLanguage] = useState('en-IN')
+  const [voiceError, setVoiceError] = useState('')
+
+  const { supported: voiceSupported, listening, interim, start: startDictation, stop: stopDictation, cancel: cancelDictation } = useSpeechToText({
+    language: speechLanguage,
+    onFinal: (transcript) => {
+      setText((previous) => appendTranscript(previous, transcript, LIMIT))
+      window.requestAnimationFrame(() => {
+        const area = textareaRef.current
+        if (area) area.scrollTop = area.scrollHeight
+      })
+    },
+    onError: (message) => setVoiceError(message),
+  })
+
+  const liveText = listening && interim ? appendTranscript(text, interim, LIMIT) : text
+  const length = liveText.length
   const tooShort = text.trim().length < 8
   const tooLong = length > LIMIT
+  const voiceAtLimit = text.length >= LIMIT || liveText.length >= LIMIT
   const canSubmit = !loading && !tooShort && !tooLong
 
-  const submit = () => canSubmit && onSubmit()
+  useEffect(() => {
+    if (!listening || !interim) return
+    const area = textareaRef.current
+    if (area) area.scrollTop = area.scrollHeight
+  }, [listening, interim])
 
-  const readFile = async (event) => {
-    const file = event.target.files?.[0]
-    event.target.value = ''
-    if (!file) return
-    if (file.size > 200 * 1024) return setNote('That file is too large. Paste the relevant part instead.')
-    const content = (await file.text()).replace(/\r\n/g, '\n').trim()
-    setText(content.slice(0, LIMIT))
-    setNote(content.length > LIMIT ? `Only the first ${LIMIT.toLocaleString()} characters were loaded.` : `Loaded ${file.name}.`)
+  const cancelVoice = () => { if (listening) cancelDictation() }
+
+  const submit = () => {
+    if (!canSubmit) return
+    cancelVoice()
+    onSubmit()
+  }
+
+  const toggleDictation = () => {
+    if (loading) return
+    if (listening) {
+      stopDictation()
+      return
+    }
+    setVoiceError('')
+    if (!voiceSupported) {
+      setVoiceError(speechErrorMessage('not-supported'))
+      return
+    }
+    if (voiceAtLimit) {
+      setVoiceError('Character limit reached. Shorten the message before dictating more.')
+      return
+    }
+    startDictation()
   }
 
   return (
@@ -72,9 +110,11 @@ export default function IntakePanel({ text, setText, category, setCategory, onSu
           </div>
 
           <textarea
+            ref={textareaRef}
             id="request"
-            value={text}
-            onChange={(event) => setText(event.target.value)}
+            value={liveText}
+            readOnly={listening}
+            onChange={(event) => { if (!listening) setText(event.target.value) }}
             rows={7}
             placeholder="Paste an email, a message, or a scribbled brief in English, हिंदी or Hinglish. It can be as vague as the client left it…"
             className="mt-3 w-full resize-y rounded-2xl border border-line bg-cream/50 p-4 text-[15px] leading-relaxed text-ink outline-none transition placeholder:text-muted/70 focus:border-accent focus:bg-paper focus:ring-4 focus:ring-accent/10"
@@ -85,25 +125,74 @@ export default function IntakePanel({ text, setText, category, setCategory, onSu
             {EXAMPLES.map((example) => (
               <button
                 key={example.label}
-                onClick={() => { setText(example.text); setCategory(example.category) }}
+                onClick={() => { cancelVoice(); setVoiceError(''); setText(example.text); setCategory(example.category) }}
                 className="rounded-full border border-line px-3 py-1 text-xs text-muted transition hover:border-accent/40 hover:bg-accentSoft/50 hover:text-accent"
               >
                 {example.label}
               </button>
             ))}
             <span className="mx-1 hidden h-4 w-px bg-line sm:block" />
-            <input ref={fileRef} type="file" accept=".txt,.md,.eml,text/plain" onChange={readFile} className="sr-only" tabIndex={-1} aria-label="Load a text file" />
-            <button onClick={() => fileRef.current?.click()} className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs text-muted transition hover:text-accent">
-              <FileUp size={13} /> Load a file
+            <button
+              type="button"
+              onClick={toggleDictation}
+              disabled={loading}
+              aria-pressed={listening}
+              title={voiceSupported ? (listening ? 'Stop voice dictation' : 'Dictate your request with your microphone') : 'Voice input needs Chrome, Edge or Safari'}
+              className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs transition disabled:cursor-not-allowed disabled:opacity-50 ${
+                listening
+                  ? 'border-missing/40 bg-missing/10 font-medium text-missing'
+                  : voiceSupported
+                    ? 'border-line text-muted hover:border-accent/40 hover:bg-accentSoft/50 hover:text-accent'
+                    : 'border-line/70 text-muted/65 hover:text-muted'
+              }`}
+            >
+              {listening ? <Square size={10} fill="currentColor" aria-hidden="true" /> : <Mic size={13} aria-hidden="true" />}
+              {listening ? 'Stop dictation' : voiceSupported ? 'Speak instead' : 'Voice unavailable'}
             </button>
+            {voiceSupported && (
+              <select
+                value={speechLanguage}
+                onChange={(event) => setSpeechLanguage(event.target.value)}
+                disabled={listening || loading}
+                aria-label="Dictation language"
+                title="Dictation language"
+                className="rounded-full border border-line bg-paper px-2.5 py-1 text-[11px] text-muted outline-none transition focus:border-accent disabled:opacity-60"
+              >
+                {SPEECH_LANGUAGES.map((language) => <option key={language.id} value={language.id}>{language.label}</option>)}
+              </select>
+            )}
             {text && (
-              <button onClick={() => { setText(''); setNote('') }} className="inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs text-muted transition hover:text-missing">
+              <button onClick={() => { cancelVoice(); setText(''); setVoiceError('') }} className="inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs text-muted transition hover:text-missing">
                 <X size={13} /> Clear
               </button>
             )}
           </div>
-          {note && <p role="status" className="mt-2 text-xs text-muted">{note}</p>}
-
+          {(voiceError || listening) && (
+            <div
+              role={voiceError ? 'alert' : 'status'}
+              aria-live="polite"
+              className={`mt-3 rounded-xl border px-3.5 py-2.5 text-xs leading-relaxed ${voiceError ? 'border-missing/30 bg-missing/10 text-missing' : 'border-accent/30 bg-accentSoft/40 text-ink'}`}
+            >
+              {voiceError ? (
+                <div className="flex items-start gap-2">
+                  <TriangleAlert size={14} className="mt-0.5 shrink-0" aria-hidden="true" />
+                  <span>{voiceError}</span>
+                </div>
+              ) : (
+                <div className="flex items-start gap-3">
+                  <span className="relative mt-1.5 flex h-2 w-2 shrink-0" aria-hidden="true">
+                    <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-accent/50" />
+                    <span className="relative inline-flex h-2 w-2 rounded-full bg-accent" />
+                  </span>
+                  <div className="min-w-0">
+                    <p className="font-medium text-ink">Listening… <span className="font-normal text-muted">Speak naturally — words appear live in the message box. Pauses are fine.</span></p>
+                    {voiceAtLimit && <p className="mt-1 text-[11px] font-medium text-missing">Character limit reached. Stop dictation and shorten the message.</p>}
+                    <p className="mt-1 text-[10.5px] text-muted/85">Uses your browser&rsquo;s speech service. Review the transcript before continuing.</p>
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
           <div className="my-5 h-px bg-line/70" />
 
           <fieldset className="flex flex-wrap items-center justify-between gap-4">
@@ -156,7 +245,7 @@ export default function IntakePanel({ text, setText, category, setCategory, onSu
       </section>
 
       <p className="mt-8 text-center text-[11px] leading-relaxed text-muted/80">
-        Nothing is invented. Your text stays in this browser and your own server; it only reaches an AI model if you add an API key.
+        Nothing is invented. Your text stays in this browser and your own server; it only reaches an AI model if you add an API key. Voice dictation is handled by your browser&rsquo;s speech service.
       </p>
     </main>
   )

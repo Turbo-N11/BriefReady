@@ -13,8 +13,10 @@ load_dotenv()
 
 import engine  # noqa: E402
 from docx_export import build_docx  # noqa: E402  (after load_dotenv so grok.py sees the environment)
+from estimation import build_estimate  # noqa: E402
 from grok import current_model, has_api_key  # noqa: E402
 from questions import CATEGORIES  # noqa: E402
+from risk import build_risk_management  # noqa: E402
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 DIST_DIR = os.path.abspath(os.path.join(BASE_DIR, "..", "frontend", "dist"))
@@ -51,6 +53,18 @@ class SRSPayload(BaseModel):
             if key in VALID_QUESTION_IDS and answer and answer.strip():
                 cleaned[key] = answer.strip()[:500]
         return cleaned
+
+
+class EstimateAssumptions(BaseModel):
+    blendedRate: float | None = Field(default=None, ge=100, le=50000)
+    productivity: float | None = Field(default=None, ge=1, le=80)
+    teamSize: float | None = Field(default=None, ge=0.5, le=50)
+    hoursPerWeek: float | None = Field(default=None, ge=5, le=100)
+    contingency: float | None = Field(default=None, ge=0, le=1)
+
+
+class EstimatePayload(SRSPayload):
+    assumptions: EstimateAssumptions | None = None
 
 
 def client_ip():
@@ -138,6 +152,21 @@ def srs_endpoint():
     except ValidationError as error:
         return error_response(error.errors()[0]["msg"], 400)
     return jsonify(engine.build_srs(payload.request.strip(), payload.category, payload.analysis, payload.answers, payload.requestAnswers))
+
+
+@app.post("/api/estimate")
+def estimate_endpoint():
+    if rate_limited():
+        return error_response("Too many requests. Please wait a moment.", 429)
+    try:
+        payload = EstimatePayload.model_validate(request.get_json(silent=True) or {})
+    except ValidationError as error:
+        return error_response(error.errors()[0]["msg"], 400)
+    request_text = payload.request.strip()
+    overrides = payload.assumptions.model_dump(exclude_none=True) if payload.assumptions else {}
+    estimate = build_estimate(request_text, payload.category, payload.analysis, payload.answers, payload.requestAnswers, overrides)
+    risk_management = build_risk_management(request_text, payload.category, payload.analysis, payload.answers, payload.requestAnswers, estimate)
+    return jsonify({"estimate": estimate, "riskManagement": risk_management})
 
 
 @app.post("/api/export/docx")

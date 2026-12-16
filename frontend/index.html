@@ -8,7 +8,8 @@
       // Apply the saved theme before first paint so there is no light flash in dark mode.
       try {
         var saved = localStorage.getItem('briefready:theme')
-        document.documentElement.dataset.theme = saved === 'dark' ? 'dark' : 'light'
+        var dark = saved ? saved === 'dark' : window.matchMedia('(prefers-color-scheme: dark)').matches
+        document.documentElement.dataset.theme = dark ? 'dark' : 'light'
       } catch (e) {}
     </script>
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='9' fill='%232F6B5B'/%3E%3Cpath d='M11 9.5h7.5L22 13v9.5H11z' fill='none' stroke='white' stroke-width='1.6' stroke-linejoin='round'/%3E%3Cpath d='M14 18.5l1.8 1.8 3.6-3.8' fill='none' stroke='white' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E" />

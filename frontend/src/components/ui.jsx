@@ -113,7 +113,7 @@ export function EditableText({ value, onCommit, as: Tag = 'p', className = '', i
 export function Toast({ message }) {
   if (!message) return null
   return (
-    <div role="status" aria-live="polite" className="no-print fixed bottom-6 right-6 z-[100] flex animate-rise items-center gap-2.5 rounded-xl border border-line/80 bg-paper px-4 py-3 text-sm font-medium text-ink shadow-lift">
+    <div role="status" aria-live="polite" className="no-print fixed bottom-4 left-4 right-4 z-[100] flex animate-rise items-center gap-2.5 rounded-xl border border-line/80 bg-paper px-4 py-3 text-sm font-medium text-ink shadow-lift sm:bottom-6 sm:left-auto sm:right-6 sm:max-w-sm">
       <span className="flex h-6 w-6 items-center justify-center rounded-full bg-accentSoft text-accent"><Check size={14} aria-hidden="true" /></span>
       {message}
     </div>

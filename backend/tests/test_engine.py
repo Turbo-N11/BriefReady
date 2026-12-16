@@ -22,8 +22,14 @@ def test_invented_quotes_are_dropped_and_missing_quotes_nulled(monkeypatch):
     fallback = rules.deterministic_analyze(REQUEST, "app")
     cleaned, dropped = engine.verify_analysis(fake_analysis(), REQUEST, "app", fallback)
     assert dropped == 1
-    assert [p["id"] for p in cleaned["points"]] == ["p1", "p2"]
-    assert cleaned["points"][1]["quote"] is None
+    points = cleaned["points"]
+    assert [p["id"] for p in points] == [f"p{i}" for i in range(1, len(points) + 1)]
+    assert points[0]["text"] == "Login" and points[0]["quote"] == "iOS app with login"
+    # the invented budget is gone and the deterministic facts were merged back in
+    assert all(p["text"] != "Invented" for p in points)
+    assert all("9999" not in (p.get("quote") or "") for p in points)
+    assert all(p["quote"] is None for p in points if p["label"] == "missing")
+    assert any("5000" in p["text"] for p in points)
 
 
 def test_unsupported_suggested_answers_are_rejected():

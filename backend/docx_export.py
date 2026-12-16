@@ -253,6 +253,168 @@ def _timeline(document, timeline):
     document.add_paragraph()
 
 
+def _inr(value):
+    try:
+        number = str(int(round(float(value))))
+    except (TypeError, ValueError):
+        return _clean(value)
+    if len(number) <= 3:
+        return "Rs " + number
+    head, tail = number[:-3], number[-3:]
+    parts = []
+    while len(head) > 2:
+        parts.insert(0, head[-2:])
+        head = head[:-2]
+    if head:
+        parts.insert(0, head)
+    return "Rs " + ",".join(parts) + "," + tail
+
+
+def _n(value):
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        return _clean(value)
+    return f"{number:g}" if number == int(number) else f"{number:.1f}"
+
+
+def _estimate(document, estimate):
+    heading = document.add_heading("Cost estimate", level=1)
+    heading.paragraph_format.page_break_before = True
+    document.add_paragraph(_clean(f"{estimate.get('method', 'Function Point Analysis')}. {estimate.get('disclaimer', '')}"))
+
+    fp = estimate.get("functionPoints") or {}
+    effort = estimate.get("effort") or {}
+    duration = estimate.get("duration") or {}
+    cost = estimate.get("cost") or {}
+    confidence = estimate.get("confidence") or {}
+    budget = estimate.get("budget") or {}
+    schedule = estimate.get("schedule") or {}
+    rows = [
+        ("Method", estimate.get("method", "")),
+        ("Unadjusted function points (UFP)", _n(fp.get("unadjusted", 0))),
+        ("Value adjustment factor (VAF)", f"{_n(fp.get('vaf', 0))} (TDI {estimate.get('tdi', 0)})"),
+        ("Adjusted function points (AFP)", _n(fp.get("adjusted", 0))),
+        ("Effort (likely)", f"{_n(effort.get('likely', 0))} h (range {_n(effort.get('low', 0))}-{_n(effort.get('high', 0))} h)"),
+        ("Duration (likely)", f"{_n(duration.get('likely', 0))} weeks (range {_n(duration.get('low', 0))}-{_n(duration.get('high', 0))} weeks); {_n(duration.get('teamSize', 1))} {'person' if duration.get('teamSize', 1) == 1 else 'people'} x {_n(duration.get('hoursPerWeek', 0))} h/week"),
+        ("Cost (INR, incl. contingency)", f"{_inr(cost.get('low', 0))} - {_inr(cost.get('high', 0))}; likely {_inr(cost.get('likely', 0))}"),
+        ("Confidence", f"{str(confidence.get('level', '')).title()} (readiness {confidence.get('score', 0)}%) - {confidence.get('note', '')}"),
+        ("Budget check", budget.get("message", "")),
+        ("Schedule check", schedule.get("message", "")),
+    ]
+    widths = [56, 110]
+    table = _table(document, ["Metric", "Estimate"], widths)
+    for index, (label, value) in enumerate(rows):
+        zebra = ZEBRA_FILL if index % 2 else None
+        row = _add_row(table, ["", ""], widths, [zebra, zebra])
+        _write(row.cells[0], label, size=8.5, bold=True)
+        _write(row.cells[1], value, size=8.5)
+    document.add_paragraph()
+
+    components = fp.get("components") or []
+    if components:
+        document.add_heading("Function-point breakdown", level=2)
+        widths = [18, 62, 24, 15, 47]
+        table = _table(document, ["Type", "Component", "Complexity", "Weight", "Basis"], widths)
+        for index, component in enumerate(components):
+            zebra = ZEBRA_FILL if index % 2 else None
+            row = _add_row(table, ["", "", "", "", ""], widths, [zebra] * 5)
+            _write(row.cells[0], component.get("type", ""), size=8, bold=True)
+            _write(row.cells[1], component.get("name", ""), size=8.5)
+            _write(row.cells[2], str(component.get("complexity", "")).title(), size=8, color=MUTED)
+            _write(row.cells[3], str(component.get("weight", "")), size=8, color=MUTED)
+            _write(row.cells[4], component.get("basis", ""), size=8, color=MUTED)
+        document.add_paragraph()
+
+    drivers = fp.get("drivers") or []
+    if drivers:
+        document.add_heading("Top cost drivers", level=2)
+        widths = [18, 78, 22, 48]
+        table = _table(document, ["Type", "Component", "Weight", "Share of UFP"], widths)
+        for index, driver in enumerate(drivers):
+            zebra = ZEBRA_FILL if index % 2 else None
+            row = _add_row(table, ["", "", "", ""], widths, [zebra] * 4)
+            _write(row.cells[0], driver.get("type", ""), size=8, bold=True)
+            _write(row.cells[1], driver.get("name", ""), size=8.5)
+            _write(row.cells[2], str(driver.get("weight", "")), size=8, color=MUTED)
+            _write(row.cells[3], f"{_n(driver.get('share', 0))}% of unadjusted FP", size=8, color=MUTED)
+        document.add_paragraph()
+
+    gsc = estimate.get("gsc") or []
+    if gsc:
+        document.add_heading("Value adjustment factors", level=2)
+        widths = [70, 13, 70, 13]
+        table = _table(document, ["Factor", "Rating", "Factor", "Rating"], widths)
+        half = (len(gsc) + 1) // 2
+        for index in range(half):
+            left = gsc[index]
+            right = gsc[index + half] if index + half < len(gsc) else None
+            zebra = ZEBRA_FILL if index % 2 else None
+            row = _add_row(table, ["", "", "", ""], widths, [zebra] * 4)
+            _write(row.cells[0], left.get("factor", ""), size=8)
+            _write(row.cells[1], f"{left.get('rating', 0)}/5", size=8, color=MUTED)
+            if right:
+                _write(row.cells[2], right.get("factor", ""), size=8)
+                _write(row.cells[3], f"{right.get('rating', 0)}/5", size=8, color=MUTED)
+        document.add_paragraph()
+
+    if estimate.get("assumptions"):
+        document.add_heading("Estimate assumptions", level=2)
+        for assumption in estimate["assumptions"]:
+            paragraph = document.add_paragraph(_clean(assumption), style="List Bullet")
+            paragraph.paragraph_format.space_after = Pt(1)
+    if estimate.get("exclusions"):
+        document.add_heading("Estimate exclusions", level=2)
+        for exclusion in estimate["exclusions"]:
+            paragraph = document.add_paragraph(_clean(exclusion), style="List Bullet")
+            paragraph.paragraph_format.space_after = Pt(1)
+
+
+def _risk_management(document, management):
+    heading = document.add_heading("Risk management (RMMM)", level=1)
+    heading.paragraph_format.page_break_before = True
+    document.add_paragraph(_clean(management.get("summary", "")))
+    strategy = management.get("strategy") or {}
+    for label, key in (("Mitigation", "mitigation"), ("Monitoring", "monitoring"), ("Management", "management")):
+        paragraph = document.add_paragraph()
+        paragraph.paragraph_format.space_after = Pt(3)
+        run = paragraph.add_run(f"{label}: ")
+        run.bold, run.font.size = True, Pt(9.5)
+        body = paragraph.add_run(_clean(strategy.get(key, "")))
+        body.font.size = Pt(9.5)
+    if management.get("reviewCadence"):
+        paragraph = document.add_paragraph()
+        run = paragraph.add_run("Review cadence: ")
+        run.bold, run.font.size = True, Pt(9)
+        body = paragraph.add_run(_clean(management["reviewCadence"]))
+        body.font.size = Pt(9)
+
+    register = management.get("register") or []
+    if register:
+        document.add_heading("Risk register", level=2)
+        widths = [12, 40, 15, 31, 32, 36]
+        table = _table(document, ["Ref", "Risk", "P x I = Score", "Mitigation", "Monitoring", "Contingency"], widths)
+        for index, risk in enumerate(register):
+            zebra = ZEBRA_FILL if index % 2 else None
+            row = _add_row(table, [""] * 6, widths, [zebra] * 6)
+            _write(row.cells[0], risk.get("id", ""), size=7.5, color=MUTED)
+            detail = f"{risk.get('title', '')}. {risk.get('description', '')} Owner: {risk.get('owner', '')}; status: {risk.get('status', 'Open')}."
+            _write(row.cells[1], detail, size=7.5)
+            _write(row.cells[2], f"{risk.get('probability', 0)} x {risk.get('impact', 0)} = {risk.get('score', 0)} ({str(risk.get('level', '')).title()})", size=7.5, color=MUTED)
+            _write(row.cells[3], risk.get("mitigation", ""), size=7.5)
+            monitoring = risk.get("monitoring") or {}
+            monitor_text = f"{monitoring.get('metric', '')}; {monitoring.get('cadence', '')}; threshold: {monitoring.get('threshold', '')}"
+            _write(row.cells[4], monitor_text, size=7.5, color=MUTED)
+            _write(row.cells[5], risk.get("contingency", ""), size=7.5)
+        document.add_paragraph()
+
+    if management.get("assumptions"):
+        document.add_heading("RMMM assumptions", level=2)
+        for assumption in management["assumptions"]:
+            paragraph = document.add_paragraph(_clean(assumption), style="List Bullet")
+            paragraph.paragraph_format.space_after = Pt(1)
+
+
 def build_docx(srs):
     document = Document()
     page = document.sections[0]
@@ -341,6 +503,11 @@ def build_docx(srs):
 
         if str(section.get("id")) == "12" and srs.get("timeline"):
             _timeline(document, srs["timeline"])
+
+    if srs.get("estimate"):
+        _estimate(document, srs["estimate"])
+    if srs.get("riskManagement"):
+        _risk_management(document, srs["riskManagement"])
 
     if srs.get("checklist"):
         document.add_heading("Deliverables checklist", level=1)

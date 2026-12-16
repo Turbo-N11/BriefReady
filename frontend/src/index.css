@@ -180,9 +180,14 @@
     break-inside: avoid;
   }
 
+  h1,
   h2,
   h3 {
     break-after: avoid;
+  }
+
+  thead {
+    display: table-header-group;
   }
 
   .editable {
@@ -190,7 +195,8 @@
     background: none !important;
   }
 
-  .gantt-bar {
+  .gantt-bar,
+  .print-exact {
     -webkit-print-color-adjust: exact;
     print-color-adjust: exact;
   }

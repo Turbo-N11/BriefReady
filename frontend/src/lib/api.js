@@ -24,6 +24,7 @@ export const getHealth = () => getJSON('/api/health')
 export const getCategories = () => getJSON('/api/categories')
 export const analyzeRequest = (request, category) => post('/api/analyze', { request, category })
 export const buildSRS = (request, category, analysis, answers, requestAnswers) => post('/api/srs', { request, category, analysis, answers, requestAnswers })
+export const estimateProject = (request, category, analysis, answers, requestAnswers, assumptions) => post('/api/estimate', { request, category, analysis, answers, requestAnswers, assumptions })
 
 export async function exportDocx(srs) {
   const response = await fetch('/api/export/docx', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(srs) })

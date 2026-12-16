@@ -2,10 +2,12 @@ import re
 
 from pydantic import ValidationError
 
+from estimation import build_estimate
 from grok import call_json, has_api_key
 from language import detect_language
 from prompts import build_analyze_messages, build_srs_messages
 from questions import CATEGORIES, all_questions
+from risk import build_risk_management
 from rules import (
     FEATURE_BY_KEY, SRS_HEADINGS, build_understanding, conflicting_budgets, conflicting_page_counts,
     deterministic_analyze, deterministic_srs, detect_category, extract_signals, open_questions,
@@ -241,6 +243,8 @@ def build_srs(request_text, category, analysis, answers, request_answers=None):
     chosen = category if category in CATEGORIES else "website"
     request_answers = request_answers or {}
     fallback = deterministic_srs(request_text, chosen, analysis, answers, request_answers)
+    estimate = build_estimate(request_text, chosen, analysis, answers, request_answers)
+    risk_management = build_risk_management(request_text, chosen, analysis, answers, request_answers, estimate)
     status = "offline"
 
     if has_api_key():
@@ -249,7 +253,7 @@ def build_srs(request_text, category, analysis, answers, request_answers=None):
             try:
                 checked = verify_srs(SRSResult.model_validate(raw).model_dump(), request_text, chosen, analysis, answers, request_answers, fallback)
                 if checked:
-                    return {**checked, "source": "ai", "aiStatus": "ok"}
+                    return {**checked, "source": "ai", "aiStatus": "ok", "estimate": estimate, "riskManagement": risk_management}
                 status = "unverified"
             except ValidationError as failure:
                 print(f"[engine] SRS validation failed: {failure}", flush=True)
@@ -257,4 +261,4 @@ def build_srs(request_text, category, analysis, answers, request_answers=None):
         else:
             status = error or "bad_response"
 
-    return {**fallback, "source": "rules", "aiStatus": status}
+    return {**fallback, "source": "rules", "aiStatus": status, "estimate": estimate, "riskManagement": risk_management}

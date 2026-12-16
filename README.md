@@ -59,9 +59,15 @@ No API key is required. Without one, BriefReady runs fully offline using determi
 
 ### Main page
 
-Paste an email, a message, or a scribbled brief in **English, हिंदी, or Hinglish**. Pick a project type, try an example, or load a text file.
+Paste an email, a message, or a scribbled brief in **English, हिंदी, or Hinglish**, or dictate it with the microphone button. Pick a project type or try an example.
 
 ![BriefReady main page](./assets/img1.png)
+
+### Voice dictation
+
+The microphone button transcribes speech live into the message box, updating the text as you speak. Press **Stop dictation** or review the text before analysing.
+
+![Voice dictation in progress](./assets/img11.png)
 
 ### Questions
 
@@ -83,6 +89,20 @@ A calm, editable requirements document with a readiness score, blockers, on-page
 | --- | --- |
 | ![Brief overview](./assets/img6.png) | ![Brief timeline and budget](./assets/img7.png) |
 
+### Cost estimate
+
+A deterministic Function Point estimate with effort, duration and cost ranges, budget and schedule checks, editable what-if assumptions, and the largest scope drivers.
+
+| Estimate overview | Breakdown and what-if controls |
+| --- | --- |
+| ![Cost estimate overview](./assets/img8.png) | ![Function-point breakdown and assumptions](./assets/img9.png) |
+
+### Risk management (RMMM)
+
+A scored risk register with a 5×5 heat map, mitigation, monitoring, contingency, owners and live status changes. Closed risks stay in the register but no longer affect overall exposure or the monitoring plan.
+
+![Risk register and heat map](./assets/img10.png)
+
 ---
 
 ## Features
@@ -95,6 +115,16 @@ A calm, editable requirements document with a readiness score, blockers, on-page
 - **Contradiction handling** — `Login ho ... login nahi chahiye` is marked unclear instead of guessed.
 - **Multi-language input** — English, Devanagari Hindi, and romanized Hinglish. Output is always English; quotes stay verbatim.
 - **Category detection** — website, app, or service, with the matching question bank.
+
+### Voice input
+
+- **Browser dictation** — start and stop with the microphone button using the Web Speech API; no extra account or API key.
+- **English and Hindi variants** — choose English/Hinglish (`en-IN`), English US, English UK or हिंदी (`hi-IN`) when supported.
+- **Brief-aware phrase hints** — browsers that support phrase biasing get a small vocabulary boost for terms such as "BriefReady", "contact form", "payment gateway" and "mobile app".
+- **Live transcription** — interim speech appears directly in the message box as you speak; finished phrases are committed with clean spacing and within the 12,000-character limit. The message box is read-only while listening.
+- **Continuous listening** — if the browser ends recognition after a pause, BriefReady restarts the same session immediately, with a short retry only if the browser needs it. The microphone stays open until you press **Stop dictation**, avoiding gaps that drop the first words of your next phrase.
+- **Graceful failure** — permission, microphone, network and no-speech errors are explained; unsupported browsers keep typed input available.
+- **On-demand only** — listening begins only after you press the microphone control.
 
 ### Guided workflow
 
@@ -114,11 +144,30 @@ A calm, editable requirements document with a readiness score, blockers, on-page
 - **Editable rows**, mark-as-settled, add/remove, undo (`Ctrl/Cmd+Z`), "open items only" filter.
 - **Autosave** to local storage, light/dark theme, responsive layout, reduced-motion support.
 
+### Cost estimate
+
+- **Function Point analysis** — IFPUG-style ILF/EIF/EI/EO/EQ components, complexity weights, 14 general system characteristics, TDI and VAF.
+- **Effort, duration and cost ranges** — low/likely/high estimates with editable assumptions (blended rate, productivity, team size, hours/week, contingency).
+- **SME planning defaults** — ₹700 per delivery hour and 2.0–2.5 hours per function point (1.5 for services), adjustable for your team and market.
+- **Budget and schedule checks** — flags when the likely cost or duration exceeds stated constraints; every assumption and exclusion is listed.
+- **Top cost drivers** — shows the largest weighted components and their share of UFP, so scope can be trimmed or phased with evidence.
+- **Export from the Estimate tab** — Word, print/PDF, Markdown and JSON are available without going back to the brief.
+
+### Risk management (RMMM)
+
+- **SEI-style RMMM register** — up to 15 scored risks with probability × impact, levels from low to critical, and a 5×5 heat map.
+- **Mitigation, monitoring and contingency** blocks for every risk, plus owner, status, trigger and basis.
+- **Live edits** — change scores, add or remove risks, and adjust estimate assumptions to regenerate the register.
+- **Closed-risk handling** — closing a risk keeps its record but removes it from active exposure, the heat map and the monitoring plan; undo restores it.
+- **Export included** — estimate and RMMM sections appear in Word and Markdown exports, with the same export menu on the Risks tab.
+
 ### Exports
 
-- Word document (`.docx`, A4)
+The same export menu is available from the Brief, Estimate and Risks tabs, so the current estimate and risk register travel with the document.
+
+- Word document (`.docx`, A4), including the cost estimate and RMMM register
 - PDF (browser print)
-- Markdown (`.md`)
+- Markdown (`.md`), including the estimate and RMMM tables
 - JSON
 - Copy the brief or the client questions, or email the questions.
 
@@ -159,9 +208,9 @@ The guiding principle is simple: **rules first, AI second, and AI output is veri
 | Layer | Tools |
 | --- | --- |
 | Backend | Python, Flask, Pydantic, python-docx, requests, python-dotenv |
-| Frontend | React 19, Vite 6, Tailwind CSS 3, lucide-react |
+| Frontend | React 19, Vite 6, Tailwind CSS 3, lucide-react, Web Speech API |
 | AI (optional) | xAI Grok via `XAI_API_KEY` |
-| Testing | pytest |
+| Testing | pytest, Node test runner |
 
 ---
 
@@ -173,6 +222,8 @@ BriefReady/
 │   ├── app.py             # Flask API, rate limiting, static hosting
 │   ├── engine.py          # AI orchestration + output verification
 │   ├── rules.py           # deterministic analysis, SRS and timeline
+│   ├── estimation.py      # Function Point cost, effort and duration ranges
+│   ├── risk.py            # SEI-style RMMM risk register generator
 │   ├── prompts.py         # AI system prompts and examples
 │   ├── questions.py       # category question banks
 │   ├── language.py        # Hindi/Hinglish detection and normalization
@@ -183,11 +234,12 @@ BriefReady/
 │   ├── .env.example
 │   └── tests/
 ├── frontend/
-│   ├── src/components/    # Intake, Clarify, Brief, Timeline, UI
-│   ├── src/lib/           # API, labels, export, storage
+│   ├── src/components/    # Intake, Clarify, Brief, Estimate, Risks, Export, Timeline, UI
+│   ├── src/hooks/         # useSpeechToText browser speech lifecycle
+│   ├── src/lib/           # API, labels, export, risk, speech helpers, tests, storage
 │   ├── dist/              # committed production build
 │   └── package.json
-├── assets/                # README screenshots (img1.png … img7.png)
+├── assets/                # README screenshots (img1.png … img11.png)
 └── README.md
 ```
 
@@ -275,14 +327,15 @@ Create `backend/.env` from `backend/.env.example`:
 
 ## API
 
-All endpoints are JSON. `/api/analyze`, `/api/srs`, and `/api/export/docx` are rate limited.
+All endpoints are JSON. `/api/analyze`, `/api/srs`, `/api/estimate`, and `/api/export/docx` are rate limited.
 
 | Method | Endpoint | Description |
 | --- | --- | --- |
 | `GET` | `/api/health` | Status plus `mode` (`ai` or `offline`) and model name. |
 | `GET` | `/api/categories` | Category question banks (questions, hints, options). |
 | `POST` | `/api/analyze` | Analyze a request: `{ "request": "...", "category": "auto" }`. |
-| `POST` | `/api/srs` | Build the SRS from the analysis and answers. |
+| `POST` | `/api/srs` | Build the SRS from the analysis and answers; includes `estimate` and `riskManagement`. |
+| `POST` | `/api/estimate` | Recalculate the cost estimate and RMMM register with optional `assumptions` overrides. |
 | `POST` | `/api/export/docx` | Export a generated SRS as a Word document. |
 
 Example:
@@ -301,15 +354,24 @@ Limits: the request text is capped at **12,000 characters**, request bodies at *
 
 ## Testing
 
+Backend:
+
 ```bash
 cd backend
 pip install pytest
 python -m pytest -q tests
 ```
 
-The suite covers budget/date parsing, negation, exclusions, Hinglish/Devanagari input, SRS generation, timeline planning, AI output verification, and API validation.
+The suite covers budget/date parsing, negation, exclusions, Hinglish/Devanagari input, SRS generation, timeline planning, Function Point estimation, cost drivers, RMMM risk management, AI output verification, and API validation. **All 54 backend tests pass.**
 
-> One engine test (`test_invented_quotes_are_dropped_and_missing_quotes_nulled`) is currently expected to fail: it encodes an older fallback behaviour. It is unrelated to parsing or the SRS. All other tests pass.
+Frontend helpers:
+
+```bash
+cd frontend
+npm test
+```
+
+The Node test runner covers risk scoring thresholds, closed-risk exposure, register updates, Markdown estimate/RMMM exports, and speech helpers including languages and phrase hints. **All 18 frontend tests pass.** CI runs both suites plus the production build.
 
 ---
 
@@ -347,9 +409,9 @@ The timeline appears in the on-screen brief, Word export, and Markdown export. P
 
 | Format | What you get |
 | --- | --- |
-| **Word (.docx)** | A4 cover, document control, all 15 sections, requirements tables, timeline, checklist, questions, revision history. |
+| **Word (.docx)** | A4 cover, document control, all 15 sections, requirements tables, timeline, cost estimate, RMMM register, checklist, questions, revision history. |
 | **PDF** | Use **Export → Print / save as PDF** for a print-optimized layout. |
-| **Markdown (.md)** | Full brief with contents, tables, timeline, and assumptions. |
+| **Markdown (.md)** | Full brief with contents, tables, timeline, cost estimate, RMMM register, and assumptions. |
 | **JSON** | The complete SRS object, including the timeline, for further tooling. |
 
 ---
@@ -361,6 +423,7 @@ The timeline appears in the on-screen brief, Word export, and Markdown export. P
 - Rate limiting, security headers (`nosniff`, `DENY`, `no-referrer`), and request-size limits are enabled by default.
 - The API key stays server-side in `backend/.env` and is never sent to the browser.
 - Sessions are stored in the browser's local storage; no database or account is required.
+- Voice dictation is opt-in and handled by the browser's Web Speech API; the browser or its speech provider processes microphone audio under its own terms, while BriefReady only receives the resulting text in the message box.
 
 For public deployments, add HTTPS, restrict `CORS_ORIGINS`, set `TRUST_PROXY=1` behind a trusted reverse proxy, and consider lowering `RATE_LIMIT`.
 
@@ -375,6 +438,9 @@ For public deployments, add HTTPS, restrict `CORS_ORIGINS`, set `TRUST_PROXY=1` 
 | Port 5000 is busy | Set `PORT=5001` (and update the Vite proxy if using dev mode). |
 | CORS error from the dev server | Keep the backend running and check `CORS_ORIGINS` includes the dev origin. |
 | AI key rejected or rate limited | BriefReady automatically falls back to guided mode; the UI shows why. |
+| Microphone button missing or "Voice unavailable" | Use a browser with Web Speech API support (for example Chrome, Edge or Safari), or type the request. |
+| Voice input does not start or stops immediately | Allow microphone permission for the page, check the input device, and ensure the browser's speech service is reachable; try the other language option. |
+| Speech is recognized in the wrong language | Choose `English / Hinglish`, `English (US)`, `English (UK)` or `हिंदी` from the voice language dropdown. |
 | `ModuleNotFoundError` on start | Activate the virtual environment and reinstall `requirements.txt`. |
 
 ---
@@ -384,9 +450,8 @@ For public deployments, add HTTPS, restrict `CORS_ORIGINS`, set `TRUST_PROXY=1` 
 - Shareable client review links with approve/comment.
 - Click-to-highlight evidence in the original request.
 - Bilingual brief export (English + हिंदी).
-- Effort and price ranges derived from scope.
 - SRS → user stories / Jira CSV.
-- CI with lint and frontend component tests.
+- Automated linting and component-level UI tests.
 
 ---
 

@@ -8,6 +8,7 @@ const weekRange = (phase) => {
   const to = Math.max(from, Math.ceil(phase.start + phase.weeks))
   return from === to ? `Wk ${from}` : `Wk ${from}\u2013${to}`
 }
+const inr = (value) => `₹${Number(value || 0).toLocaleString('en-IN', { maximumFractionDigits: 0 })}`
 
 export function toMarkdown(srs) {
   if (!srs) return ''
@@ -77,6 +78,76 @@ export function toMarkdown(srs) {
       lines.push('')
       for (const assumption of timeline.assumptions || []) lines.push(`- ${cell(assumption)}`)
       if (timeline.assumptions?.length) lines.push('')
+    }
+  }
+
+  if (srs.estimate) {
+    const estimate = srs.estimate
+    const fp = estimate.functionPoints || {}
+    const effort = estimate.effort || {}
+    const duration = estimate.duration || {}
+    const cost = estimate.cost || {}
+    const confidence = estimate.confidence || {}
+    lines.push('## Cost estimate (Function Points)', '')
+    lines.push(`*${cell(estimate.disclaimer || 'Indicative planning estimate.')}*`, '')
+    lines.push('| Metric | Estimate |', '| --- | --- |')
+    lines.push(`| Method | ${cell(estimate.method)} |`)
+    lines.push(`| Unadjusted function points (UFP) | ${cell(fp.unadjusted)} |`)
+    lines.push(`| Value adjustment factor (VAF) | ${cell(fp.vaf)} (TDI ${cell(estimate.tdi)}) |`)
+    lines.push(`| Adjusted function points (AFP) | ${cell(fp.adjusted)} |`)
+    lines.push(`| Effort (likely) | ${cell(effort.likely)} h (range ${cell(effort.low)}-${cell(effort.high)} h) |`)
+    lines.push(`| Duration (likely) | ${cell(duration.likely)} weeks (range ${cell(duration.low)}-${cell(duration.high)} weeks) |`)
+    lines.push(`| Cost (range) | ${inr(cost.low)} - ${inr(cost.high)} (${cell(cost.currency || 'INR')}) |`)
+    lines.push(`| Cost (likely) | ${inr(cost.likely)} incl. ${Math.round((cost.contingency || 0) * 100)}% contingency |`)
+    lines.push(`| Confidence | ${cell(titleCase(confidence.level))} (readiness ${cell(confidence.score)}%) - ${cell(confidence.note)} |`)
+    lines.push(`| Budget check | ${cell(estimate.budget?.message)} |`)
+    lines.push(`| Schedule check | ${cell(estimate.schedule?.message)} |`, '')
+
+    if (fp.drivers?.length) {
+      lines.push('### Top cost drivers', '', '| Type | Component | Weight | Share of UFP |', '| --- | --- | --- | --- |')
+      fp.drivers.forEach((driver) => lines.push(`| ${cell(driver.type)} | ${cell(driver.name)} | ${cell(driver.weight)} | ${cell(driver.share)}% |`))
+      lines.push('')
+    }
+    if (fp.components?.length) {
+      lines.push('### Function-point breakdown', '', '| Type | Component | Complexity | Weight | Basis |', '| --- | --- | --- | --- | --- |')
+      fp.components.forEach((component) => lines.push(`| ${cell(component.type)} | ${cell(component.name)} | ${cell(titleCase(component.complexity))} | ${cell(component.weight)} | ${cell(component.basis)} |`))
+      lines.push('')
+    }
+    if (estimate.assumptions?.length) {
+      lines.push('### Estimate assumptions', '')
+      estimate.assumptions.forEach((assumption) => lines.push(`- ${cell(assumption)}`))
+      lines.push('')
+    }
+    if (estimate.exclusions?.length) {
+      lines.push('### Estimate exclusions', '')
+      estimate.exclusions.forEach((exclusion) => lines.push(`- ${cell(exclusion)}`))
+      lines.push('')
+    }
+  }
+
+  if (srs.riskManagement) {
+    const management = srs.riskManagement
+    lines.push('## Risk management (RMMM)', '')
+    lines.push(cell(management.summary), '')
+    if (management.strategy) {
+      lines.push(`**Mitigation:** ${cell(management.strategy.mitigation)}`, '')
+      lines.push(`**Monitoring:** ${cell(management.strategy.monitoring)}`, '')
+      lines.push(`**Management:** ${cell(management.strategy.management)}`, '')
+    }
+    if (management.reviewCadence) lines.push(`_Review cadence: ${cell(management.reviewCadence)}_`, '')
+    if (management.register?.length) {
+      lines.push('| Ref | Risk | P x I = Score | Level | Mitigation | Monitoring | Contingency | Owner | Status |', '| --- | --- | --- | --- | --- | --- | --- | --- | --- |')
+      management.register.forEach((risk) => {
+        const monitoring = risk.monitoring || {}
+        const monitorText = `${monitoring.metric || ''}; ${monitoring.cadence || ''}; threshold: ${monitoring.threshold || ''}`
+        lines.push(`| ${cell(risk.id)} | ${cell(risk.title)} — ${cell(risk.description)} | ${cell(risk.probability)} x ${cell(risk.impact)} = ${cell(risk.score)} | ${cell(titleCase(risk.level))} | ${cell(risk.mitigation)} | ${cell(monitorText)} | ${cell(risk.contingency)} | ${cell(risk.owner)} | ${cell(risk.status)} |`)
+      })
+      lines.push('')
+    }
+    if (management.assumptions?.length) {
+      lines.push('### RMMM assumptions', '')
+      management.assumptions.forEach((assumption) => lines.push(`- ${cell(assumption)}`))
+      lines.push('')
     }
   }
 
