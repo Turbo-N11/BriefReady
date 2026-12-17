@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { ArrowLeft, Calculator, ChevronDown, CircleAlert, Clock, RefreshCw, Undo2, Users } from 'lucide-react'
+import { ArrowLeft, Calculator, ChevronDown, CircleAlert, Clock, RefreshCw, Target, Undo2, Users, Wallet } from 'lucide-react'
 import { estimateProject } from '../lib/api.js'
 import ExportMenu from './ExportMenu.jsx'
 
@@ -19,6 +19,7 @@ const TYPE_LABELS = {
 const STATUS_TONES = {
   above: 'border-missing/25 bg-missing/[0.08] text-missing',
   exceeds: 'border-missing/25 bg-missing/[0.08] text-missing',
+  over: 'border-missing/25 bg-missing/[0.08] text-missing',
   conflict: 'border-missing/25 bg-missing/[0.08] text-missing',
   high: 'border-confirmed/25 bg-confirmed/[0.07] text-confirmed',
   medium: 'border-unclear/25 bg-unclear/[0.08] text-unclear',
@@ -29,6 +30,18 @@ const STATUS_TONES = {
   within: 'border-confirmed/25 bg-confirmed/[0.07] text-confirmed',
   fits: 'border-confirmed/25 bg-confirmed/[0.07] text-confirmed',
   no_ceiling: 'border-line bg-cream/50 text-muted',
+  no_baseline: 'border-line bg-cream/50 text-muted',
+}
+
+const FIT_LABELS = {
+  fits: 'Fits',
+  over: 'Over',
+  tight: 'Tight',
+  not_stated: 'Not stated',
+  no_ceiling: 'No ceiling',
+  no_baseline: 'No baseline',
+  conflict: 'Conflict',
+  unparsed: 'Unreadable',
 }
 
 const FORM_FIELDS = [
@@ -56,6 +69,24 @@ function Stat({ label, value, hint, accent = false }) {
       <div className="mt-1.5 text-[22px] font-semibold leading-tight text-ink">{value}</div>
       {hint && <div className="mt-1 text-[11px] leading-relaxed text-muted">{hint}</div>}
     </div>
+  )
+}
+
+function FitMetric({ label, value, hint }) {
+  return (
+    <div className="rounded-xl border border-line/70 bg-paper/70 px-3 py-2.5">
+      <div className="text-[10px] font-medium uppercase tracking-[0.08em] text-muted">{label}</div>
+      <div className="mt-0.5 text-sm font-semibold text-ink">{value}</div>
+      {hint && <div className="mt-0.5 text-[10px] leading-snug text-muted">{hint}</div>}
+    </div>
+  )
+}
+
+function FitStatus({ status }) {
+  return (
+    <span className={`rounded-full border px-2 py-0.5 text-[10px] font-semibold ${STATUS_TONES[status] || STATUS_TONES.not_stated}`}>
+      {FIT_LABELS[status] || status}
+    </span>
   )
 }
 
@@ -130,6 +161,26 @@ export default function EstimateTab({ requestText, category, analysis, answers, 
   const confidence = estimate.confidence || {}
   const budget = estimate.budget || {}
   const schedule = estimate.schedule || {}
+  const fit = estimate.fit || {}
+  const budgetFit = fit.budget || {}
+  const scheduleFit = fit.schedule || {}
+  const canApplyBudgetFit = budgetFit.status === 'over'
+    && Number.isFinite(Number(budgetFit.requiredRate))
+    && Number(budgetFit.requiredRate) >= 100
+    && Number(budgetFit.requiredRate) <= 50000
+  const canApplyScheduleFit = scheduleFit.status === 'over'
+    && Number.isFinite(Number(scheduleFit.suggestedTeamSize))
+    && Number(scheduleFit.suggestedTeamSize) <= 50
+  const applyBudgetFit = () => {
+    if (!canApplyBudgetFit) return
+    const rate = Math.round(Number(budgetFit.requiredRate) * 10) / 10
+    recalc({ ...(estimate.inputs || {}), blendedRate: rate }, `Budget-fit rate applied (${inr(rate)}/hour)`)
+  }
+  const applyScheduleFit = () => {
+    if (!canApplyScheduleFit) return
+    const team = Math.min(50, Math.max(0.5, Math.round(Number(scheduleFit.suggestedTeamSize) * 2) / 2))
+    recalc({ ...(estimate.inputs || {}), teamSize: team }, `Deadline-fit team applied (${num(team)} ${team === 1 ? 'person' : 'people'})`)
+  }
   const components = fp.components || []
   const counts = fp.counts || []
   const gsc = estimate.gsc || []
@@ -193,6 +244,75 @@ export default function EstimateTab({ requestText, category, analysis, answers, 
           <p className="mt-4 font-mono text-[10.5px] leading-relaxed text-muted/80">{estimate.formula}</p>
           <p className="mt-1 text-[10.5px] text-muted">This estimate and the risk register are included in Word, Markdown and print exports.</p>
         </section>
+
+        {(budgetFit.ceiling || scheduleFit.plannedWeeks > 0) && (
+          <section className="panel p-5 sm:p-6">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div>
+                <div className="eyebrow">Constraint fit</div>
+                <h2 className="mt-1 font-serif text-[26px] leading-tight text-ink">What the budget and deadline buy</h2>
+                <p className="mt-1 max-w-2xl text-xs leading-relaxed text-muted">See the gap against the stated constraints, then apply a transparent what-if to the rate or team size.</p>
+              </div>
+              <span className="pill"><Target size={12} aria-hidden="true" /> Current assumptions</span>
+            </div>
+
+            <div className="mt-4 grid gap-3 lg:grid-cols-2">
+              <div className="rounded-2xl border border-line/80 bg-cream/30 p-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 text-sm font-semibold text-ink"><Wallet size={15} className="text-accent" aria-hidden="true" /> Budget</div>
+                  <FitStatus status={budgetFit.status} />
+                </div>
+                {budgetFit.ceiling ? (
+                  <>
+                    <div className="mt-3 grid grid-cols-2 gap-2">
+                      <FitMetric label="Affordable effort" value={`${num(budgetFit.affordableHours)} h`} hint={`≈ ${num(budgetFit.affordableAdjustedFp)} AFP`} />
+                      <FitMetric label="Current effort" value={`${num(budgetFit.currentHours)} h`} hint={`${inr(cost.likely)} likely`} />
+                    </div>
+                    <p className="mt-3 text-[11px] leading-relaxed text-muted">{budgetFit.message}</p>
+                    {budgetFit.status === 'over' && (
+                      canApplyBudgetFit ? (
+                        <button type="button" onClick={applyBudgetFit} disabled={loading} className="btn-ghost mt-3 !px-3 !py-1.5 text-[11px]">
+                          <RefreshCw size={12} className={loading ? 'animate-spin' : ''} aria-hidden="true" /> Use {inr(budgetFit.requiredRate)}/hour budget-fit rate
+                        </button>
+                      ) : (
+                        <p className="mt-2 text-[10.5px] leading-relaxed text-unclear">A budget-fit rate would be {inr(budgetFit.requiredRate)}/hour, outside the editable range.</p>
+                      )
+                    )}
+                  </>
+                ) : (
+                  <p className="mt-3 text-[11px] leading-relaxed text-muted">{budgetFit.message}</p>
+                )}
+              </div>
+
+              <div className="rounded-2xl border border-line/80 bg-cream/30 p-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 text-sm font-semibold text-ink"><Clock size={15} className="text-accent" aria-hidden="true" /> Schedule</div>
+                  <FitStatus status={scheduleFit.status} />
+                </div>
+                {scheduleFit.plannedWeeks > 0 ? (
+                  <>
+                    <div className="mt-3 grid grid-cols-2 gap-2">
+                      <FitMetric label="Plan needs" value={`${num(scheduleFit.requiredWeeklyHours)} h/wk`} hint={`${num(scheduleFit.plannedWeeks)}-week plan`} />
+                      <FitMetric label="You have" value={`${num(scheduleFit.availableWeeklyHours)} h/wk`} hint={`${num(scheduleFit.currentTeamSize)} ${scheduleFit.currentTeamSize === 1 ? 'person' : 'people'}`} />
+                    </div>
+                    <p className="mt-3 text-[11px] leading-relaxed text-muted">{scheduleFit.message}</p>
+                    {scheduleFit.status === 'over' && (
+                      canApplyScheduleFit ? (
+                        <button type="button" onClick={applyScheduleFit} disabled={loading} className="btn-ghost mt-3 !px-3 !py-1.5 text-[11px]">
+                          <Users size={12} aria-hidden="true" /> Use {num(scheduleFit.suggestedTeamSize)}-person deadline-fit team
+                        </button>
+                      ) : (
+                        <p className="mt-2 text-[10.5px] leading-relaxed text-unclear">Fitting this deadline needs {num(scheduleFit.requiredTeamSize)} people, beyond the editable team size.</p>
+                      )
+                    )}
+                  </>
+                ) : (
+                  <p className="mt-3 text-[11px] leading-relaxed text-muted">{scheduleFit.message}</p>
+                )}
+              </div>
+            </div>
+          </section>
+        )}
 
         <section className="panel p-5 sm:p-6">
           <div className="flex flex-wrap items-start justify-between gap-2">

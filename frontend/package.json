@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite --host 0.0.0.0",
-    "test": "node --test src/lib/risk.test.js src/lib/export.test.js src/lib/speech.test.js",
+    "test": "node --test src/lib/risk.test.js src/lib/export.test.js src/lib/speech.test.js src/lib/auth.test.js",
     "build": "vite build",
     "preview": "vite preview --host 0.0.0.0"
   },

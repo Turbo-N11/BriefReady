@@ -4,6 +4,7 @@ The estimate is deterministic and traceable: every function-point component is
 triggered by a confirmed point in the request or by an explicit client answer.
 Nothing is invented from vague wording, and every figure is labelled indicative.
 """
+import math
 import re
 
 import rules
@@ -505,6 +506,118 @@ def schedule_check(request_text, category, answers, request_answers, likely_week
     return {"plannedWeeks": planned, "basis": basis, "deadlineLabel": deadline_label, "status": status, "deltaWeeks": delta, "message": message}
 
 
+def constraint_fit(inputs, effort_likely, duration_likely, cost_likely, adjusted, budget, schedule):
+    rate = inputs["blendedRate"]
+    multiplier = 1.0 + inputs["contingency"]
+    productivity = inputs["productivity"]
+    ceiling = (budget.get("range") or {}).get("ceiling")
+
+    if ceiling:
+        affordable_hours = round(ceiling / (rate * multiplier), 1) if rate and multiplier else 0.0
+        affordable_fp = round(affordable_hours / productivity, 1) if productivity else 0.0
+        required_rate = round(ceiling / (effort_likely * multiplier), 1) if effort_likely and multiplier else None
+        scope_reduction = round(max(0.0, (1 - affordable_hours / effort_likely) * 100.0), 1) if effort_likely else 0.0
+        gap_amount = max(0, cost_likely - ceiling)
+        if cost_likely <= ceiling:
+            budget_status = "fits"
+            message = (
+                f"{_inr_text(ceiling)} buys about {affordable_hours:g} h ({affordable_fp:g} AFP) "
+                f"at the current rate and contingency; this scope uses {effort_likely:g} h."
+            )
+        else:
+            budget_status = "over"
+            message = (
+                f"{_inr_text(ceiling)} buys about {affordable_hours:g} h ({affordable_fp:g} AFP); "
+                f"this scope needs {effort_likely:g} h, so cut scope by about {scope_reduction:g}%. "
+                f"Raise the budget by {_inr_text(gap_amount)} or reduce scope."
+            )
+        budget_fit = {
+            "status": budget_status,
+            "ceiling": ceiling,
+            "affordableHours": affordable_hours,
+            "currentHours": effort_likely,
+            "affordableAdjustedFp": affordable_fp,
+            "currentAdjustedFp": adjusted,
+            "requiredRate": required_rate,
+            "scopeReductionPct": scope_reduction,
+            "gapAmount": gap_amount,
+            "message": message,
+        }
+    else:
+        budget_status = budget.get("status", "not_stated")
+        budget_fit = {
+            "status": budget_status,
+            "ceiling": None,
+            "affordableHours": None,
+            "currentHours": effort_likely,
+            "affordableAdjustedFp": None,
+            "currentAdjustedFp": adjusted,
+            "requiredRate": None,
+            "scopeReductionPct": None,
+            "gapAmount": None,
+            "message": {
+                "conflict": "Confirm which budget applies before fitting scope.",
+                "unparsed": "The budget could not be read as a number.",
+                "no_ceiling": "The budget is stated as a minimum, so there is no ceiling to fit.",
+            }.get(budget_status, "No budget ceiling was confirmed."),
+        }
+
+    planned = float(schedule.get("plannedWeeks") or 0)
+    available_weekly = round(inputs["teamSize"] * inputs["hoursPerWeek"], 1)
+    if planned > 0:
+        required_weekly = round(effort_likely / planned, 1)
+        required_team = round(required_weekly / inputs["hoursPerWeek"], 1) if inputs["hoursPerWeek"] else None
+        suggested_team = min(50.0, max(0.5, math.ceil((required_team or 0) * 2) / 2))
+        gap_weeks = round(duration_likely - planned, 1)
+        schedule_status = schedule.get("status")
+        if schedule_status == "exceeds":
+            schedule_status = "over"
+        week_label = "week" if planned == 1 else "weeks"
+        if schedule_status == "over":
+            message = (
+                f"{planned:g} {week_label} needs {required_weekly:g} h/week; you have {available_weekly:g} h/week "
+                f"with {inputs['teamSize']:g} {'person' if inputs['teamSize'] == 1 else 'people'}. "
+                f"Add about {suggested_team - inputs['teamSize']:g} more people or extend by {gap_weeks:g} weeks."
+            )
+        elif schedule_status == "tight":
+            message = (
+                f"{planned:g} {week_label} needs {required_weekly:g} h/week; you have {available_weekly:g} h/week. "
+                f"At {inputs['teamSize']:g} {'person' if inputs['teamSize'] == 1 else 'people'}, the plan is tight."
+            )
+        else:
+            message = (
+                f"{planned:g} {week_label} needs {required_weekly:g} h/week; you have {available_weekly:g} h/week "
+                f"with {inputs['teamSize']:g} {'person' if inputs['teamSize'] == 1 else 'people'}."
+            )
+        schedule_fit = {
+            "status": schedule_status,
+            "plannedWeeks": planned,
+            "currentWeeks": duration_likely,
+            "requiredWeeklyHours": required_weekly,
+            "availableWeeklyHours": available_weekly,
+            "requiredTeamSize": required_team,
+            "suggestedTeamSize": suggested_team,
+            "currentTeamSize": inputs["teamSize"],
+            "gapWeeks": gap_weeks,
+            "message": message,
+        }
+    else:
+        schedule_fit = {
+            "status": "no_baseline",
+            "plannedWeeks": 0,
+            "currentWeeks": duration_likely,
+            "requiredWeeklyHours": None,
+            "availableWeeklyHours": available_weekly,
+            "requiredTeamSize": None,
+            "suggestedTeamSize": None,
+            "currentTeamSize": inputs["teamSize"],
+            "gapWeeks": None,
+            "message": "No deadline baseline was confirmed.",
+        }
+
+    return {"budget": budget_fit, "schedule": schedule_fit}
+
+
 def build_estimate(request_text, category, analysis, answers, request_answers=None, assumptions=None):
     category = category if category in PRODUCTIVITY_HOURS_PER_FP else "website"
     analysis = analysis if isinstance(analysis, dict) else {}
@@ -547,6 +660,7 @@ def build_estimate(request_text, category, analysis, answers, request_answers=No
 
     budget = budget_check(request_text, analysis, signals["fields"], cost_likely)
     schedule = schedule_check(request_text, category, answers, request_answers, duration_likely)
+    fit = constraint_fit(inputs, effort_likely, duration_likely, cost_likely, adjusted, budget, schedule)
     readiness = rules.compute_readiness(category, analysis, answers, request_answers)
     score = readiness.get("score", 0)
     vague_count = signals["vague_count"]
@@ -614,6 +728,7 @@ def build_estimate(request_text, category, analysis, answers, request_answers=No
         },
         "budget": budget,
         "schedule": schedule,
+        "fit": fit,
         "confidence": {"level": level, "score": score, "note": note},
         "assumptions": assumptions_out,
         "exclusions": exclusions,

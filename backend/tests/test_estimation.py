@@ -107,3 +107,35 @@ def test_schedule_check_uses_confirmed_deadline():
     assert result["schedule"]["basis"] == "deadline"
     assert result["schedule"]["plannedWeeks"] == 1.0
     assert result["schedule"]["status"] == "exceeds"
+
+
+def test_constraint_fit_explains_affordable_budget_and_schedule():
+    result = make("Build a website with a contact form. Budget 60k. Launch in 4 weeks.", "website")
+    fit = result["fit"]
+    assert fit["budget"]["status"] == "fits"
+    assert fit["budget"]["affordableHours"] >= result["effort"]["likely"]
+    assert fit["budget"]["affordableAdjustedFp"] >= result["functionPoints"]["adjusted"]
+    assert fit["schedule"]["status"] == "fits"
+    assert fit["schedule"]["requiredWeeklyHours"] < fit["schedule"]["availableWeeklyHours"]
+    assert "60,000" in fit["budget"]["message"]
+
+
+def test_constraint_fit_quantifies_budget_overrun_and_scope_cut():
+    result = make("Build a website with a contact form. Budget 3000.", "website")
+    fit = result["fit"]
+    assert fit["budget"]["status"] == "over"
+    assert fit["budget"]["affordableHours"] < result["effort"]["likely"]
+    assert fit["budget"]["requiredRate"] < result["inputs"]["blendedRate"]
+    assert 0 < fit["budget"]["scopeReductionPct"] < 100
+    assert fit["budget"]["gapAmount"] == result["cost"]["likely"] - 3000
+    assert "cut scope" in fit["budget"]["message"]
+
+
+def test_constraint_fit_quantifies_deadline_overrun_and_team_size():
+    result = make("Build an app with login, payments, chat, dashboard and offline sync. Launch in 1 week.", "app")
+    fit = result["fit"]
+    assert fit["schedule"]["status"] == "over"
+    assert fit["schedule"]["requiredTeamSize"] > fit["schedule"]["currentTeamSize"]
+    assert fit["schedule"]["suggestedTeamSize"] > fit["schedule"]["currentTeamSize"]
+    assert fit["schedule"]["requiredWeeklyHours"] > fit["schedule"]["availableWeeklyHours"]
+    assert "more people" in fit["schedule"]["message"]

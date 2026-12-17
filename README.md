@@ -57,6 +57,12 @@ No API key is required. Without one, BriefReady runs fully offline using determi
 
 ## Screenshots
 
+### Demo account
+
+The app opens on a browser-only demo account screen with the credentials prefilled. Sign in, or create a separate local account with its own saved brief.
+
+![BriefReady demo sign in](./assets/img12.png)
+
 ### Main page
 
 Paste an email, a message, or a scribbled brief in **English, हिंदी, or Hinglish**, or dictate it with the microphone button. Pick a project type or try an example.
@@ -91,9 +97,9 @@ A calm, editable requirements document with a readiness score, blockers, on-page
 
 ### Cost estimate
 
-A deterministic Function Point estimate with effort, duration and cost ranges, budget and schedule checks, editable what-if assumptions, and the largest scope drivers.
+A deterministic Function Point estimate with effort, duration and cost ranges, budget and schedule checks, constraint-fit what-ifs, editable assumptions, and the largest scope drivers.
 
-| Estimate overview | Breakdown and what-if controls |
+| Estimate overview and constraint fit | Breakdown and what-if controls |
 | --- | --- |
 | ![Cost estimate overview](./assets/img8.png) | ![Function-point breakdown and assumptions](./assets/img9.png) |
 
@@ -142,7 +148,8 @@ A scored risk register with a 5×5 heat map, mitigation, monitoring, contingency
 - **Conflict detection** between the request and later answers.
 - **Out-of-scope** derived from stated exclusions.
 - **Editable rows**, mark-as-settled, add/remove, undo (`Ctrl/Cmd+Z`), "open items only" filter.
-- **Autosave** to local storage, light/dark theme, responsive layout, reduced-motion support.
+- **Autosave** per account in local storage, light/dark theme, responsive layout, reduced-motion support.
+- **Local demo accounts** — sign in with the prefilled demo account or create a browser-only account; each account keeps its own saved brief.
 
 ### Cost estimate
 
@@ -150,6 +157,7 @@ A scored risk register with a 5×5 heat map, mitigation, monitoring, contingency
 - **Effort, duration and cost ranges** — low/likely/high estimates with editable assumptions (blended rate, productivity, team size, hours/week, contingency).
 - **SME planning defaults** — ₹700 per delivery hour and 2.0–2.5 hours per function point (1.5 for services), adjustable for your team and market.
 - **Budget and schedule checks** — flags when the likely cost or duration exceeds stated constraints; every assumption and exclusion is listed.
+- **Constraint fit** — shows affordable effort, the weekly effort a deadline needs, and one-click what-if actions to apply a budget-fit rate or deadline-fit team size without silently changing scope.
 - **Top cost drivers** — shows the largest weighted components and their share of UFP, so scope can be trimmed or phased with evidence.
 - **Export from the Estimate tab** — Word, print/PDF, Markdown and JSON are available without going back to the brief.
 
@@ -236,10 +244,10 @@ BriefReady/
 ├── frontend/
 │   ├── src/components/    # Intake, Clarify, Brief, Estimate, Risks, Export, Timeline, UI
 │   ├── src/hooks/         # useSpeechToText browser speech lifecycle
-│   ├── src/lib/           # API, labels, export, risk, speech helpers, tests, storage
+│   ├── src/lib/           # API, labels, export, risk, speech, auth helpers, tests, storage
 │   ├── dist/              # committed production build
 │   └── package.json
-├── assets/                # README screenshots (img1.png … img11.png)
+├── assets/                # README screenshots (img1.png … img12.png)
 └── README.md
 ```
 
@@ -272,6 +280,8 @@ python app.py
 ```
 
 Open <http://127.0.0.1:5000>.
+
+> **Demo account:** `demo@briefready.app` / `demo1234` is prefilled on the sign-in screen. Accounts are stored only in this browser for the demo; do not use a real password.
 
 The backend also serves the prebuilt frontend from `frontend/dist`, so this single command is enough to use the app.
 
@@ -362,7 +372,7 @@ pip install pytest
 python -m pytest -q tests
 ```
 
-The suite covers budget/date parsing, negation, exclusions, Hinglish/Devanagari input, SRS generation, timeline planning, Function Point estimation, cost drivers, RMMM risk management, AI output verification, and API validation. **All 55 backend tests pass.**
+The suite covers budget/date parsing, negation, exclusions, Hinglish/Devanagari input, SRS generation, timeline planning, Function Point estimation, cost drivers, RMMM risk management, AI output verification, and API validation. **All 58 backend tests pass.**
 
 Frontend helpers:
 
@@ -371,7 +381,7 @@ cd frontend
 npm test
 ```
 
-The Node test runner covers risk scoring thresholds, closed-risk exposure, register updates, Markdown estimate/RMMM exports, and speech helpers including languages and phrase hints. **All 18 frontend tests pass.** CI runs both suites plus the production build.
+The Node test runner covers demo auth and sign up, risk scoring thresholds, closed-risk exposure, register updates, Markdown estimate/constraint-fit/RMMM exports, and speech helpers including languages and phrase hints. **All 23 frontend tests pass.** CI runs both suites plus the production build.
 
 ---
 
@@ -422,7 +432,7 @@ The timeline appears in the on-screen brief, Word export, and Markdown export. P
 - AI responses are validated and never allowed to invent numbers or quotes.
 - Rate limiting, security headers (`nosniff`, `DENY`, `no-referrer`), and request-size limits are enabled by default.
 - The API key stays server-side in `backend/.env` and is never sent to the browser.
-- Sessions are stored in the browser's local storage; no database or account is required.
+- Sessions and demo accounts are stored in the browser's local storage; no database is required. Passwords are hashed locally before storage, never sent to the server, and this is not production authentication.
 - Voice dictation is opt-in and handled by the browser's Web Speech API; the browser or its speech provider processes microphone audio under its own terms, while BriefReady only receives the resulting text in the message box.
 
 For public deployments, add HTTPS, restrict `CORS_ORIGINS`, set `TRUST_PROXY=1` behind a trusted reverse proxy, and consider lowering `RATE_LIMIT`.

@@ -1,7 +1,7 @@
-import { Moon, Plus, Sun } from 'lucide-react'
+import { LogOut, Moon, Plus, Sun } from 'lucide-react'
 import Logo from './Logo.jsx'
 
-export default function Header({ mode, model, onReset, showReset, theme, onToggleTheme }) {
+export default function Header({ mode, model, onReset, showReset, theme, onToggleTheme, user, onSignOut }) {
   const ai = mode === 'ai'
   return (
     <header className="no-print sticky top-0 z-50 border-b border-line/70 bg-cream/80 backdrop-blur">
@@ -20,6 +20,14 @@ export default function Header({ mode, model, onReset, showReset, theme, onToggl
             <span className={`h-1.5 w-1.5 rounded-full ${ai ? 'animate-pulseSoft bg-confirmed' : 'bg-unclear'}`} aria-hidden="true" />
             {ai ? `${model || 'AI'} checked` : 'Guided rules'}
           </div>
+          {user && (
+            <span className="hidden items-center gap-1.5 md:flex" title={user.email}>
+              <span className="flex h-7 w-7 items-center justify-center rounded-full bg-accentSoft text-[11px] font-semibold text-accent">
+                {String(user.name || user.email || 'U').slice(0, 1).toUpperCase()}
+              </span>
+              <span className="hidden max-w-[110px] truncate text-xs font-medium text-ink lg:inline">{user.name}</span>
+            </span>
+          )}
           <button
             onClick={onToggleTheme}
             className="btn-ghost !rounded-full !p-2.5"
@@ -28,6 +36,16 @@ export default function Header({ mode, model, onReset, showReset, theme, onToggl
           >
             {theme === 'dark' ? <Sun size={16} /> : <Moon size={16} />}
           </button>
+          {onSignOut && (
+            <button
+              onClick={onSignOut}
+              className="btn-ghost !rounded-full !p-2.5"
+              aria-label="Sign out"
+              title="Sign out"
+            >
+              <LogOut size={15} />
+            </button>
+          )}
           {showReset && (
             <button onClick={onReset} className="btn-ghost !rounded-full !px-3.5 !py-2 text-xs">
               <Plus size={14} />

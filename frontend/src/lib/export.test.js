@@ -32,6 +32,10 @@ function sampleSrs() {
       confidence: { level: 'medium', score: 75, note: 'Some decisions are open.' },
       budget: { message: 'Likely estimate is within budget.' },
       schedule: { message: 'Fits the 6-week plan.' },
+      fit: {
+        budget: { status: 'over', ceiling: 150000, affordableHours: 90, currentHours: 115.6, scopeReductionPct: 22.1, gapAmount: 58000, message: 'Over.' },
+        schedule: { status: 'tight', plannedWeeks: 6, currentWeeks: 3.9, requiredWeeklyHours: 19.3, availableWeeklyHours: 30, currentTeamSize: 1, suggestedTeamSize: 1, gapWeeks: 0, message: 'Tight.' },
+      },
       assumptions: ['Blended rate: Rs 700 per hour.'],
       exclusions: ['Taxes and third-party fees.'],
     },
@@ -71,6 +75,8 @@ test('toMarkdown includes estimate, top cost drivers and assumptions', () => {
   assert.match(markdown, /### Estimate assumptions/)
   assert.match(markdown, /### Estimate exclusions/)
   assert.match(markdown, /₹2,08,000/)
+  assert.match(markdown, /\| Budget fit \| Over - 90 h affordable vs 115\.6 h estimated; 22\.1% scope cut needed; ₹58,000 over \|/)
+  assert.match(markdown, /\| Schedule fit \| Tight - 19\.3 h\/wk needed vs 30 h\/wk available; team 1 -> 1 \|/)
 })
 
 test('toMarkdown includes the RMMM register and escapes table pipes', () => {

@@ -9,6 +9,11 @@ const weekRange = (phase) => {
   return from === to ? `Wk ${from}` : `Wk ${from}\u2013${to}`
 }
 const inr = (value) => `₹${Number(value || 0).toLocaleString('en-IN', { maximumFractionDigits: 0 })}`
+const num = (value) => Number(value || 0).toLocaleString('en-IN', { maximumFractionDigits: 1 })
+const FIT_STATUS = {
+  fits: 'Fits', tight: 'Tight', over: 'Over budget', not_stated: 'Not stated', no_ceiling: 'No ceiling',
+  conflict: 'Conflicting ceilings', unparsed: 'Not understood', no_baseline: 'No baseline',
+}
 
 export function toMarkdown(srs) {
   if (!srs) return ''
@@ -101,7 +106,26 @@ export function toMarkdown(srs) {
     lines.push(`| Cost (likely) | ${inr(cost.likely)} incl. ${Math.round((cost.contingency || 0) * 100)}% contingency |`)
     lines.push(`| Confidence | ${cell(titleCase(confidence.level))} (readiness ${cell(confidence.score)}%) - ${cell(confidence.note)} |`)
     lines.push(`| Budget check | ${cell(estimate.budget?.message)} |`)
-    lines.push(`| Schedule check | ${cell(estimate.schedule?.message)} |`, '')
+    lines.push(`| Schedule check | ${cell(estimate.schedule?.message)} |`)
+    const fit = estimate.fit || {}
+    if (fit.budget) {
+      const status = fit.budget.status === 'over' ? 'Over' : (FIT_STATUS[fit.budget.status] || fit.budget.status)
+      const parts = []
+      if (fit.budget.ceiling) parts.push(`${num(fit.budget.affordableHours)} h affordable vs ${num(fit.budget.currentHours)} h estimated`)
+      if (fit.budget.scopeReductionPct) parts.push(`${num(fit.budget.scopeReductionPct)}% scope cut needed`)
+      if (fit.budget.gapAmount) parts.push(`${inr(fit.budget.gapAmount)} over`)
+      lines.push(`| Budget fit | ${cell(status)}${parts.length ? ` - ${cell(parts.join('; '))}` : ''} |`)
+    }
+    if (fit.schedule) {
+      const parts = []
+      if (fit.schedule.plannedWeeks) {
+        parts.push(`${num(fit.schedule.requiredWeeklyHours)} h/wk needed vs ${num(fit.schedule.availableWeeklyHours)} h/wk available`)
+        parts.push(`team ${num(fit.schedule.currentTeamSize)} -> ${num(fit.schedule.suggestedTeamSize)}`)
+      }
+      if (fit.schedule.gapWeeks) parts.push(`${num(fit.schedule.gapWeeks)} weeks over`)
+      lines.push(`| Schedule fit | ${cell(FIT_STATUS[fit.schedule.status] || fit.schedule.status)}${parts.length ? ` - ${cell(parts.join('; '))}` : ''} |`)
+    }
+    lines.push('')
 
     if (fp.drivers?.length) {
       lines.push('### Top cost drivers', '', '| Type | Component | Weight | Share of UFP |', '| --- | --- | --- | --- |')

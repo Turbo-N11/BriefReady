@@ -290,6 +290,14 @@ def _estimate(document, estimate):
     confidence = estimate.get("confidence") or {}
     budget = estimate.get("budget") or {}
     schedule = estimate.get("schedule") or {}
+    fit = estimate.get("fit") or {}
+    budget_fit = fit.get("budget") or {}
+    schedule_fit = fit.get("schedule") or {}
+    fit_labels = {
+        "fits": "Fits", "tight": "Tight", "over": "Over budget", "not_stated": "Not stated",
+        "no_ceiling": "No ceiling", "conflict": "Conflicting ceilings", "unparsed": "Not understood",
+        "no_baseline": "No baseline",
+    }
     rows = [
         ("Method", estimate.get("method", "")),
         ("Unadjusted function points (UFP)", _n(fp.get("unadjusted", 0))),
@@ -302,6 +310,25 @@ def _estimate(document, estimate):
         ("Budget check", budget.get("message", "")),
         ("Schedule check", schedule.get("message", "")),
     ]
+    if budget_fit:
+        status = "Over" if budget_fit.get("status") == "over" else fit_labels.get(budget_fit.get("status"), str(budget_fit.get("status", "")))
+        parts = []
+        if budget_fit.get("ceiling"):
+            parts.append(f"{_n(budget_fit.get('affordableHours', 0))} h affordable vs {_n(budget_fit.get('currentHours', 0))} h estimated")
+        if budget_fit.get("scopeReductionPct"):
+            parts.append(f"{_n(budget_fit.get('scopeReductionPct'))}% scope cut needed")
+        if budget_fit.get("gapAmount"):
+            parts.append(f"{_inr(budget_fit.get('gapAmount'))} over")
+        rows.append(("Budget fit", f"{status} - {'; '.join(parts)}" if parts else status))
+    if schedule_fit:
+        parts = []
+        if schedule_fit.get("plannedWeeks"):
+            parts.append(f"{_n(schedule_fit.get('requiredWeeklyHours', 0))} h/wk needed vs {_n(schedule_fit.get('availableWeeklyHours', 0))} h/wk available")
+            parts.append(f"team {_n(schedule_fit.get('currentTeamSize', 1))} -> {_n(schedule_fit.get('suggestedTeamSize', 1))}")
+        if schedule_fit.get("gapWeeks"):
+            parts.append(f"{_n(schedule_fit.get('gapWeeks'))} weeks over")
+        status = fit_labels.get(schedule_fit.get("status"), str(schedule_fit.get("status", "")))
+        rows.append(("Schedule fit", f"{status} - {'; '.join(parts)}" if parts else status))
     widths = [56, 110]
     table = _table(document, ["Metric", "Estimate"], widths)
     for index, (label, value) in enumerate(rows):

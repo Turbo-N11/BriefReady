@@ -1,14 +1,33 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import AuthScreen from './components/AuthScreen.jsx'
 import Header from './components/Header.jsx'
 import IntakePanel from './components/IntakePanel.jsx'
 import Workspace from './components/Workspace.jsx'
 import { Toast } from './components/ui.jsx'
 import { analyzeRequest, buildSRS, getCategories, getHealth } from './lib/api.js'
+import { DEMO_CREDENTIALS, loadAuth, signOut } from './lib/auth.js'
 import { AI_NOTICES } from './lib/labels.js'
-import { clearSession, loadSession, saveSession } from './lib/storage.js'
+import { adoptLegacySession, clearSession, loadSession, saveSession } from './lib/storage.js'
 
 export default function App() {
-  const [saved] = useState(() => loadSession())
+  const [user, setUser] = useState(() => loadAuth())
+
+  if (!user) return <AuthScreen onAuth={setUser} />
+
+  return (
+    <BriefReadyApp
+      key={user.id}
+      user={user}
+      onSignOut={() => {
+        signOut()
+        setUser(null)
+      }}
+    />
+  )
+}
+
+function BriefReadyApp({ user, onSignOut }) {
+  const [saved] = useState(() => loadSession(user.id) || (user.email === DEMO_CREDENTIALS.email ? adoptLegacySession(user.id) : null))
   const [text, setText] = useState(saved?.text || '')
   const [category, setCategory] = useState(saved?.category || 'auto')
   const [analysis, setAnalysis] = useState(saved?.analysis || null)
@@ -66,8 +85,8 @@ export default function App() {
   // Autosave so a refresh or closed tab never loses answers or edits to the brief.
   useEffect(() => {
     if (!text && !analysis) return
-    saveSession({ text, category, analysis, answers, srs })
-  }, [text, category, analysis, answers, srs])
+    saveSession(user.id, { text, category, analysis, answers, srs })
+  }, [user.id, text, category, analysis, answers, srs])
 
   useEffect(() => {
     if (!toast) return undefined
@@ -123,7 +142,7 @@ export default function App() {
     history.current = []
     setCanUndo(false)
     setError('')
-    clearSession()
+    clearSession(user.id)
     setSession((value) => value + 1)
     window.scrollTo({ top: 0, behavior: 'smooth' })
   }
@@ -131,7 +150,7 @@ export default function App() {
   return (
     <div className="min-h-screen">
       <a href="#main" className="no-print sr-only focus:not-sr-only focus:absolute focus:left-3 focus:top-3 focus:z-[200] focus:rounded-lg focus:bg-ink focus:px-3 focus:py-2 focus:text-cream">Skip to content</a>
-      <Header mode={mode} model={model} onReset={handleReset} showReset={Boolean(analysis)} theme={theme} onToggleTheme={toggleTheme} />
+      <Header mode={mode} model={model} onReset={handleReset} showReset={Boolean(analysis)} theme={theme} onToggleTheme={toggleTheme} user={user} onSignOut={onSignOut} />
       {analysis ? (
         <Workspace
           key={session}
